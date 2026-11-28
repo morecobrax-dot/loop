@@ -8,7 +8,7 @@
  * is never touched by this file — clearing caches here cannot affect a single
  * logged set.
  */
-const CACHE_VERSION = 'loop-v277';
+const CACHE_VERSION = 'loop-v278';
 const ASSETS = [
   './',
   './index.html',

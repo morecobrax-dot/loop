@@ -3332,7 +3332,7 @@ A timed lift is now a hold only when `substitutionIsHold` says so ("Longest hold
 set", on the chart and over the bests. A lift counted in seconds or metres
 is headed "Long-term progress". The numbers are unchanged.
 
-## E123 — Finish saved an exercise's untouched planned sets as performed · P3 · OPEN (the review step now says so; the save rule is unchanged, for the owner)
+## E123 — Finish saved an exercise's untouched planned sets as performed · P3 · **CLOSED in D179A (LOOP 10.101)**
 
 Found in D178's audit, by its capture of the real flow: start a workout from a template, tick two sets, jump to the review
 step and press Finish Workout. The review said "0 of 7 exercises logged", and the workout was saved with twenty sets —
@@ -3347,6 +3347,28 @@ the review step now says, counted exactly as `saveLog` counts (`d178UntickedSets
 saved with the values shown. Skip an exercise to leave its unticked sets out." The owner's options: (A) keep the rule and
 the warning; (B) save only ticked sets from a stepper workout, keeping typed-but-unticked for the plain logger; (C) ask
 at Finish when unticked prefilled sets would be saved.
+
+**Closed in D179A (LOOP 10.101) — the owner chose option B: save only what was done.** `saveLog` now records only the sets
+ticked done, in every exercise. An exercise with sets and none of them done is recorded as a skip, with its prescription, so
+the Session Score counts it as not done instead of losing it. With nothing done, nothing is saved (no workout, no records, no
+XP): the review step offers no Finish, only the way back and Discard. The review step says what Finish records — "N sets done
+will be saved; M not done are left out" — counted exactly as `saveLog` keeps them (`d179DoneSets`). Reproduced on 10.100:
+two of twenty sets ticked saved twenty (XP 260, score 99); none ticked saved a full workout of twenty. On 10.101: two saved
+(XP 76, score 8); none, nothing.
+
+History is untouched: a workout saved before 10.101 carries no record of which sets were ticked, so its intent cannot be
+known now; it keeps every set it holds, and every engine reads it exactly as before (Contract 303 H1). No storage key, no new
+field, no migration — the record's shape is unchanged, so a backup from 10.100 restores as it did. Editing a saved workout
+is its own path and unchanged: what the athlete enters there is the record.
+
+## E126 — A quick double tap on a set's Done also completed the next set · P3 · **CLOSED in D179A (LOOP 10.101)**
+
+Found in D179A's audit, by rig178's double-tap scenario once untouched sets were no longer saved (they had hidden it): the
+first press completes the set; the set compacts and the next one rises (D177's glide, D59's reveal), so the next set's Done
+arrives under the finger, and the second press of the same double tap completed it too — identical on 10.100. D177's E120
+guard covered only the row just done. A press on any other set's tick in the same exercise within 450 ms of a set being
+completed is now let go (`d179RecentTickNear`, a window capture listener); after that the next tick is the athlete's.
+Measured at 320, 390 and 430 with real touch: the double tap completes one set, the next deliberate tick the next.
 
 ## E124 — "How'd it feel?" sat under the rest card · P4 · **CLOSED in D178 (LOOP 10.100)**
 

@@ -21871,3 +21871,32 @@ Detail's chart and personal-best dates use its own sentence case (`exdDate`).
 **Unchanged.** Saving and what it saves (E123 open), drafts, records and baselines, XP and levels, the Session Score and its
 reasons, every comparison, Next time, deleting and editing, resuming and discarding, completing a set, the rest timer and
 its triggers, the feedback chips' meaning, D49, D125 and every engine. No storage key, no migration. Contract 302 holds it.
+
+## §224 — SAVE TRUTH: A GUIDED WORKOUT RECORDS ONLY WHAT WAS DONE (D179A · LOOP 10.101 · loop-v278)
+
+**The defect (E123).** Every workout saved from the log sheet is guided — the stepper draws every set with its tick — and a
+template prefills each set with the plan's weight and reps. `saveLog` kept every set with a value in an exercise not
+skipped, ticked or not (D21: typed-but-unticked logging predated the stepper; a bodyweight set always has a value). So
+finishing after two of twenty sets saved twenty as performed, and finishing with none ticked saved a full workout — with
+records, XP and a Session Score of 99 for training that did not happen.
+
+**The rule (owner's decision).** A set is performed when it is ticked done. `saveLog` keeps only those, in every exercise;
+an exercise with sets and none done is a skip (kept with its `rx`, so `deriveSessionExecution` sees it). Effort is read
+from the sets done. With nothing done, nothing is saved. The review step says "N sets done will be saved; M not done are
+left out" (`d179DoneSets` counts exactly what `saveLog` keeps; `d178UntickedSets` the sets not done); with nothing done it
+says so, offers no Finish (disabled, no action), and keeps Back and Discard (the confirmed `discardActiveWorkout`) in reach.
+
+**A double tap on Finish.** Finish already ignores its own second press (it disables itself), and the workout is saved
+once. But on a phone the summary opens over the dock with its footer (Done, Edit) where Finish was, so the second press
+closed the summary before it could be read. For 450 ms after the summary opens, a press inside it is let go
+(`d179SummaryJustOpened`, a window capture listener; `showWorkoutSummary` gains one line, the moment it opens). Found by the
+D179A rig's real double tap at 320, 390 and 430.
+
+**What is not changed.** The record's shape (no field, no key, no migration), every workout already saved (its intent cannot
+be known: no completion was stored), every engine that reads sets (records, XP, Session Score, progression, volume, the
+summary), the draft and its restore (which already kept each set's tick), resuming (a workout keeps its date), the workout
+editor (what is entered there is the record), and Finish's own guard against a double press. Contract 303 holds it.
+
+**A double tap on Done (E126).** The first press completes the set and the next set rises under the finger; the second
+press of the same double tap ticked it too — which, with save truth, would have saved a set the athlete never did. A press
+on another set's tick in the same exercise within 450 ms of a set completing is let go (`d179RecentTickNear`).

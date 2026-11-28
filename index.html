@@ -12783,6 +12783,14 @@ header{ padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom:
   background: none; color: var(--text); border: 1px solid var(--hairline-strong); box-shadow: none;
 }
 /* ==== D178 COMPLETION END ==== */
+/* ==== D179A SAVE TRUTH BEGIN ==== */
+/* D179A — the review step says what Finish records. With nothing done, Finish is offered disabled: it must look unavailable
+   (the shape kept, the colour quiet — as .ws-nav-btn:disabled), never like the primary action it is not. */
+#logOverlay .ws-nav-fwd.is-finish:disabled{
+  background: transparent; border: 1px solid var(--border-quiet); color: var(--text-faint); box-shadow: none; cursor: default;
+}
+#logOverlay .ws-save-truth b{ color: var(--text); font-weight: 700; }
+/* ==== D179A SAVE TRUTH END ==== */
 </style>
 </head>
 <body>
@@ -23620,6 +23628,27 @@ const LOOP_UPDATES = [
       'A workout of holds and carries no longer shows 0 lb of volume',
       'Exercise Detail shows its chart and personal best dates as Oct 30, not OCT 30',
       'Records, PRs, XP, Session Scores and your training data are unchanged'
+    ],
+    changes: []
+  },
+  {
+    id: 'v10-101',
+    version: 'LOOP 10.101',
+    title: 'Only What You Did',
+    date: '2026-11-28',
+    swVersion: 'loop-v278',
+    summary: 'Finishing a workout now saves only the sets you marked done, so your history, records and XP reflect the training you actually did.',
+    newFeatures: [
+      'Before you finish, the review step shows how many sets you marked done will be saved and how many were not done'
+    ],
+    improvements: [
+      'If nothing is marked done yet, Finish waits and the review step offers the way back to your workout or to discard it',
+      'A quick double tap on Finish no longer closes your workout summary the moment it opens'
+    ],
+    bugFixes: [
+      'Finishing a workout no longer saves sets you did not mark done: planned weights and reps you never completed are left out, and an exercise you did not do is recorded as skipped',
+      'A quick double tap on a set’s Done no longer also marks the next set done',
+      'Your past workouts, records, PRs and XP are unchanged'
     ],
     changes: []
   }
@@ -67593,7 +67622,9 @@ function renderWorkoutStep(opts){
         plusIconSvg(14) + 'Add exercises</button>';
     nav.innerHTML =
       '<button type="button" class="ws-nav-btn" onclick="goToWorkoutStep(' + (rows.length - 1) + ')">Back</button>' +
-      '<button type="button" class="ws-nav-fwd is-finish" onclick="saveLog(this)">Finish Workout</button>';
+      (d179DoneSets(rows)
+        ? '<button type="button" class="ws-nav-fwd is-finish" onclick="saveLog(this)">Finish Workout</button>'
+        : '<button type="button" class="ws-nav-fwd is-finish" disabled aria-disabled="true">Finish Workout</button>');
     nav.dataset.fwd = '';
   } else {
     const row = rows[i];
@@ -67677,20 +67708,43 @@ function workoutStepSummaryLine(rows){
   return out + '.';
 }
 
-/* D178 — FINISH SAYS WHAT IT SAVES. saveLog keeps every set with a value in an exercise that was not skipped, ticked or
-   not (D21: typed-but-unticked logging predates the stepper), and a bodyweight set always has one. So "0 of 7 exercises
-   logged" above Finish could save twenty planned sets as done. The rule is unchanged (E123, recorded for the owner); the
-   review step now says what Finish will do, counted exactly as saveLog counts. */
+/* D178 — FINISH SAYS WHAT IT SAVES. D179A (E123) — and what it saves is what was done: saveLog keeps only the sets ticked
+   done. The review step counts them as saveLog does (d179DoneSets), and the sets not done that it leaves out. */
 function d178UntickedSets(rows){
+  /* D179A — the sets not done: every set row not ticked, in every named exercise, skipped or not. None of them is saved
+     (saveLog keeps only sets ticked done). */
   let n = 0;
   (rows || []).forEach(row => {
-    if(!row || !row.querySelectorAll || exerciseRowSkipped(row)) return;
+    if(!row || !row.querySelectorAll) return;
+    const nameIn = row.querySelector('.ex-name-in');
+    if(nameIn && !String(nameIn.value || '').trim()) return;
+    row.querySelectorAll('.set-row').forEach(sr => { if(!sr.classList.contains('completed')) n++; });
+  });
+  return n;
+}
+function d178UntickedHtml(rows){
+  /* D179A — the review step says what Finish records: the sets done (saved as performed) and the sets not done (not
+     saved). With nothing done there is nothing to save: it says so, and offers the way out (the workout is kept until
+     then — Back returns to it). */
+  const done = d179DoneSets(rows), open = d178UntickedSets(rows);
+  if(!done){
+    return '<p class="ws-lede ws-save-truth ws-save-none"><b>No sets done yet</b> — nothing would be saved. Tick each set as you finish it, or discard this workout.</p>'
+      + '<button type="button" class="summary-danger ws-discard" onclick="discardActiveWorkout()">Discard workout</button>';
+  }
+  return '<p class="ws-lede ws-save-truth"><b>' + done + ' set' + (done === 1 ? '' : 's') + ' done</b> will be saved'
+    + (open ? '; ' + open + ' not done ' + (open === 1 ? 'is' : 'are') + ' left out.' : '.') + '</p>';
+}
+/* D179A — the sets Finish records as performed, counted exactly as saveLog keeps them: ticked done, in a named exercise,
+   with a value (a bodyweight set always has one). */
+function d179DoneSets(rows){
+  let n = 0;
+  (rows || []).forEach(row => {
+    if(!row || !row.querySelectorAll) return;
     const nameIn = row.querySelector('.ex-name-in');
     if(nameIn && !String(nameIn.value || '').trim()) return;
     const bwIn = row.querySelector('.ex-bw-in');
     const bw = !!(bwIn && bwIn.checked);
-    row.querySelectorAll('.set-row').forEach(sr => {
-      if(sr.classList.contains('completed')) return;
+    row.querySelectorAll('.set-row.completed').forEach(sr => {
       const wIn = sr.querySelector('.set-weight-in'), rIn = sr.querySelector('.set-reps-in');
       const w = bw ? 'BW' : normalizePerformedWeight(wIn ? wIn.value : '');
       const r = String(rIn ? rIn.value : '').trim();
@@ -67698,11 +67752,6 @@ function d178UntickedSets(rows){
     });
   });
   return n;
-}
-function d178UntickedHtml(rows){
-  const n = d178UntickedSets(rows);
-  if(!n) return '';
-  return '<p class="ws-lede ws-unticked">' + n + ' set' + (n === 1 ? '' : 's') + ' you have not ticked will be saved with the values shown. Skip an exercise to leave its unticked sets out.</p>';
 }
 /* D61 — the head of an empty workout: where the athlete is, what to do, and
    the one alternative. The primary action is in the finish bar below. */
@@ -68968,6 +69017,24 @@ if(typeof window !== 'undefined' && window.addEventListener){
     const p = d177Pending; d177Pending = null;
     if(p && p.btn.isConnected) d177TickSettled(p);
   });
+}
+/* D179A (E126) — A DOUBLE TAP ON DONE TICKED THE NEXT SET. The first press completes the set; the set compacts and the next
+   one rises (D177's glide, D59's reveal), so its Done arrives under the finger, and the second press of the same double tap
+   completed it too. D177 lets go of a second press on the row just done (E120); the next row's tick was not covered. Now a
+   press on any other set's tick in the same exercise within 450 ms of a set being completed is let go (a window capture
+   listener, before the tick's handler). No athlete finishes a set in under half a second. */
+function d179RecentTickNear(row, now){
+  if(!row || !row.parentElement || !D177_DONE_AT) return false;
+  const t = now == null ? Date.now() : now;
+  return setRowsOf(row.parentElement).some(r => r !== row && r.classList.contains('completed') && D177_DONE_AT.get(r) && t - D177_DONE_AT.get(r) < 450);
+}
+if(typeof window !== 'undefined' && window.addEventListener){
+  window.addEventListener('click', e => {
+    const t = e.target;
+    const btn = t && t.closest ? t.closest('#logOverlay.stepper-on .ws-current .set-complete-btn') : null;
+    if(!btn || !d179RecentTickNear(btn.closest('.set-row'))) return;
+    e.stopPropagation(); e.preventDefault();
+  }, true);
 }
 /* D178 — "HOW'D IT FEEL?" WHERE IT CAN BE SEEN. The strip is revealed after the sets (revealFeedbackStrip), which is
    exactly where the rest card pins: at 390 its top ran under the card and at 320 the whole strip did. While a rest runs,
@@ -70403,11 +70470,20 @@ function saveLog(btn){
        did not skip keep the long-standing behaviour: every set with a value
        is recorded, ticked or not, because typed-but-unticked logging predates
        the stepper and must not be thrown away. */
-    const wasSkipped = exerciseRowSkipped(row);
+    /* D179A (E123) — SAVE TRUTH. Every workout saved here is a guided one (renderWorkoutStep draws every row with its
+       tick), and a prefilled value is the PLAN, not the athlete: finishing after two of twenty sets saved all twenty as
+       done, with their records, XP and a full Session Score. Now only a set ticked done is performance, in every
+       exercise — a skipped one as before, and one not skipped too. An exercise with sets and none of them done is a skip
+       (kept as one, with its prescription, so the score sees what was not done instead of losing it). The record keeps
+       its shape: what it holds is what was done. Workouts saved before this keep every set they were saved with; their
+       intent cannot be known now, so nothing reads them differently. Editing a saved workout is its own path and
+       unchanged: what the athlete enters there is the record. */
+    const setRows = row.querySelectorAll('.set-row');
+    const wasSkipped = exerciseRowSkipped(row) || (setRows.length > 0 && !row.querySelector('.set-row.completed'));
     const sets = [];
     const rirValues = [];
-    row.querySelectorAll('.set-row').forEach(sr => {
-      if(wasSkipped && !sr.classList.contains('completed')) return;
+    setRows.forEach(sr => {
+      if(!sr.classList.contains('completed')) return;
       /* D96A — the write boundary. A value that is not a finite number is stored
          as the absence it is, never as zero and never as bodyweight. */
       const weight = bodyweight ? 'BW' : normalizePerformedWeight(sr.querySelector('.set-weight-in').value);
@@ -70464,7 +70540,7 @@ function saveLog(btn){
      training. Every derived system reads sets, and it has none. */
   const realExercises = exercises.filter(ex => (ex.sets && ex.sets.length > 0) || ex.skipped);
   if(!realExercises.some(ex => ex.sets && ex.sets.length > 0)){
-    alert("Add at least one exercise with a logged set before saving.");
+    alert("Nothing is done yet, so nothing was saved. Tick each set as you finish it — your workout is still here.");
     return;
   }
 
@@ -71105,6 +71181,7 @@ function showWorkoutSummary(entry, newPREvents, matchedNames, volumeInsight, liv
      (or "Workout summary") as it opens */
   try{ const sc = overlay.querySelector('.sheet-scroll'); if(sc) sc.scrollTop = 0; }catch(e){}
   try{ overlay.setAttribute('aria-labelledby', 'summaryHeading'); }catch(e){}
+  d179SummaryOpenedAt = celebrate ? Date.now() : 0;   // D179A — only the first opening after Finish
   overlay.classList.add('open');
 }
 
@@ -71121,6 +71198,21 @@ function d178FirstCelebration(id){
   if(id == null || D178_CELEBRATED.has(String(id))) return false;
   D178_CELEBRATED.add(String(id));
   return true;
+}
+/* D179A — A DOUBLE TAP ON FINISH. The first press saves and the summary opens over the dock; on a phone its footer (Done,
+   Edit) sits where Finish was, so the second press of a double tap closed the summary — or opened the editor — before it
+   could be read. For 450 ms after a finished workout's summary first opens, a press inside it is let go (a window capture
+   listener, before any handler); after that, and on any other opening, the summary is the athlete's as before. */
+let d179SummaryOpenedAt = 0;
+function d179SummaryJustOpened(now){
+  return !!d179SummaryOpenedAt && (now == null ? Date.now() : now) - d179SummaryOpenedAt < 450;
+}
+if(typeof window !== 'undefined' && window.addEventListener){
+  window.addEventListener('click', e => {
+    const t = e.target;
+    if(!t || !t.closest || !t.closest('#summaryOverlay') || !d179SummaryJustOpened()) return;
+    e.stopPropagation(); e.preventDefault();
+  }, true);
 }
 /* D178 — how a workout's XP adds up: the same canonical rows, one tap away from the total */
 function d178ToggleXP(btn){
