@@ -12922,6 +12922,35 @@ header{ padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom:
   .pgx-week-notice .wsv-notice{ animation: none; }
 }
 /* ==== D179B PROGRAMS END ==== */
+/* ==== D180 PROGRAM INTEGRITY BEGIN ==== */
+/* D180 (LOOP 10.103) — the Program page's first view on a phone: the lead card (which program, what for, where in it), the
+   one next action at once, then the phases. A paused program's Resume card sits where the next workout would; the chosen
+   week on My plan is marked as the chosen one. Long names step down one size on a phone instead of being cut. */
+.pgx-hero.is-paused{
+  --band: var(--c-effort);
+  background: linear-gradient(160deg, rgba(240,168,69,0.13), rgba(14,20,31,0.7));
+  box-shadow: inset 0 0 0 1px rgba(240,168,69,0.30), inset 0 1px 0 var(--edge-hi);
+}
+.pgx-hero.is-paused .pgx-k{ color: var(--c-effort); }
+.pgx-hero.is-paused .pgx-hero-s{ color: var(--text); font-size: 14px; line-height: 1.4; }
+.pgx-phase .pgx-shape{ display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; }
+.pgx-dock{ box-shadow: inset 0 0 0 1px rgba(185,173,255,0.32), inset 0 1px 0 var(--edge-hi); }
+@media (max-width: 599px){
+  .pgx-name.is-long{ font-size: 21px; line-height: 1.16; }
+  .pgx-hero-t.is-long{ font-size: 18px; line-height: 1.25; }
+  .pgx-lead{ gap: 10px; padding-top: 16px; padding-bottom: 14px; }
+  .pgx-scope{ padding: 10px 12px; }
+}
+/* the smallest phones (320 wide): less space around the cards, and beside a long workout name its muscles are left to
+   View, so the next action stays in the first view */
+@media (max-width: 359px){
+  #myTrainingOverlay .sheet-page .sheet-scroll{ padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+  .pgx-lead{ gap: 8px; padding-top: 14px; padding-bottom: 12px; }
+  .pgx-hero{ padding-top: 14px; }
+  .pgx-hero-t.is-long{ font-size: 17px; }
+  .pgx-hero-t.is-long + .pgx-hero-m{ display: none; }
+}
+/* ==== D180 PROGRAM INTEGRITY END ==== */
 </style>
 </head>
 <body>
@@ -23806,6 +23835,29 @@ const LOOP_UPDATES = [
     bugFixes: [
       'Before you finish a workout, the review step now says how many exercises are complete and how many are partly done, instead of calling them logged',
       'On a tablet, a quick double tap on a set’s Done no longer switches the exercise to Bodyweight and clears its weights'
+    ],
+    changes: [
+      'Your programs, schedules, logged workouts, records and XP are unchanged'
+    ]
+  },
+  {
+    id: 'v10-103',
+    version: 'LOOP 10.103',
+    title: 'Every Change in Its Place',
+    date: '2026-11-29',
+    swVersion: 'loop-v280',
+    summary: 'Changes to a week now always stay with the program they belong to, and your program’s next step is on the first screen of any phone.',
+    newFeatures: [],
+    improvements: [
+      'On a phone, your program’s next workout, or Resume when it is paused, is on the first screen, even with long names',
+      'Your program’s card says in one line where you are: its status, the week and the phase',
+      'A paused program shows Resume in its own card, with what pausing means',
+      'My plan opens on the week you chose, its days first and every week below it',
+      'A finished program says its weeks and dates once, with its results'
+    ],
+    bugFixes: [
+      'A week’s name or note, or a suggestion you set aside, is saved with the program it belongs to: on a finished program it was not saved at all',
+      'A change made in a week that was open while you switched programs no longer lands on the other program'
     ],
     changes: [
       'Your programs, schedules, logged workouts, records and XP are unchanged'
@@ -36501,12 +36553,12 @@ function commitWeekMove(fromKey, toKey){
    layers, and disappears on its own. It is transient by design — a permanent
    undo control would be one more thing on the screen forever. */
 let _weekUndo = null;
-function snapshotWeekForUndo(){
+function snapshotWeekForUndo(programId){
   const snap = { schedule: Object.assign({}, schedule), program: null };
   try{
     /* D143 — the program a move writes (running or paused), with its revisions: a move can now take effect today,
-       and only the revisions as they were can take that back. */
-    const p = dayEditProgram();
+       and only the revisions as they were can take that back. D180 (E127) — a week editor names its own program. */
+    const p = programId != null ? getProgram(programId) : dayEditProgram();
     if(p){
       snap.program = { id: p.id, schedule: JSON.parse(JSON.stringify(p.schedule || {})),
         revisions: Array.isArray(p.revisions) ? JSON.parse(JSON.stringify(p.revisions)) : null,
@@ -38436,6 +38488,22 @@ function weekEditProgram(){
      the days before the start are outside it (weekChangeBlocker) and follow the weekly plan (E74). */
   return p || null;
 }
+/* D180 (E127) — the program a week change is written to: the one that owns the editor, named by its id. A change to a
+   week's days is written only while that program is the one being trained (weekEditProgram, as before); a week's name,
+   note or a set-aside suggestion is kept on the program it belongs to, whatever its state. Never another program: an id
+   that names no program, or a program that is no longer the one being trained, writes nothing. With no id, the program
+   being trained (This Week, coaching and the review, which only ever show that program). */
+function weekOwnerProgram(programId, meta){
+  let run = null;
+  try{ run = weekEditProgram(); }catch(e){ run = null; }
+  const id = programId == null ? (run ? run.id : null) : programId;
+  if(!id) return null;
+  let p = null;
+  try{ p = getProgram(id); }catch(e){ p = null; }
+  if(!p) return null;
+  if(meta) return p;
+  return run && run.id === p.id ? p : null;
+}
 function weekDateOf(monday, key){ const i = PROGRAM_DAY_KEYS.indexOf(key); return i === -1 ? null : civilAddDays(monday, i); }
 const WEEK_BLOCK_WORDS = {
   program:  'Only a program you are training now can change one week at a time.',
@@ -38444,7 +38512,8 @@ const WEEK_BLOCK_WORDS = {
   draft:    'A workout is under way today.',
   outside:  'That day is outside your program.',
   claims:   'That would change which day an earlier workout counts for.',
-  save:     "That didn't save, so nothing changed. Try again."
+  save:     "That didn't save, so nothing changed. Try again.",
+  gone:     'This program is no longer on this device, so nothing was saved.'   // D180 (E127)
 };
 /* Why these dates cannot change this week now, or null. */
 function weekChangeBlocker(p, dates){
@@ -38477,8 +38546,15 @@ function weekTidy(q, monday){
 /* The one write path: change a copy, prove D43 still pairs every logged workout with the same date, then commit. */
 async function weekCommit(monday, change, opts){
   const o = opts || {};
-  const p = o.meta ? (getActiveProgram() || null) : weekEditProgram();
-  if(!p) return { ok:false, reason:'program' };
+  /* D180 (E127) — the program that owns the change, by id (weekOwnerProgram): never whichever program is active when the
+     save lands. A name, note or dismissal saved from another program's week went to the active program; a change begun
+     in one program's editor was written to the program made active meanwhile. */
+  const p = weekOwnerProgram(o.programId, !!o.meta);
+  if(!p){
+    let gone = false;
+    try{ gone = o.programId != null && !getProgram(o.programId); }catch(e){ gone = false; }
+    return { ok:false, reason: gone ? 'gone' : 'program' };
+  }
   /* D167 — a move is checked as a move (weekMoveBlocker: a missed session may leave a day that is over); other changes as before */
   if(o.move){ const b = weekMoveBlocker(p, monday, o.move[0], o.move[1]); if(b) return { ok:false, reason:b }; }
   else if(o.dates){ const b = weekChangeBlocker(p, o.dates); if(b) return { ok:false, reason:b }; }
@@ -38504,19 +38580,19 @@ async function weekCommit(monday, change, opts){
 }
 /* Two days of one week exchange what they hold, this week only. Swapping back removes the change rather than
    stacking a second one, so a week moved and moved back is a week with no changes. */
-async function weekSwapDays(monday, a, b){
+async function weekSwapDays(monday, a, b, programId){
   if(!a || !b || a === b) return { ok:false, reason:'past' };
   return weekCommit(monday, w => {
     const ops = Array.isArray(w.ops) ? w.ops : (w.ops = []);
     const last = ops[ops.length - 1];
     if(last && last.t === 'swap' && ((last.a === a && last.b === b) || (last.a === b && last.b === a))) ops.pop();
     else ops.push({ t:'swap', a, b });
-  }, { dates: [weekDateOf(monday, a), weekDateOf(monday, b)], move: [a, b] });   // D167 — a is the day the session leaves
+  }, { dates: [weekDateOf(monday, a), weekDateOf(monday, b)], move: [a, b], programId });   // D167 — a is the day the session leaves; D180 — the owner
 }
 /* One session's exercises, this week only. */
-async function weekSetSession(monday, day, exercises){
-  const p = weekEditProgram();
-  if(!p) return { ok:false, reason:'program' };
+async function weekSetSession(monday, day, exercises, programId){
+  const p = weekOwnerProgram(programId);   // D180 (E127) — the session is read from, and written to, the program that owns it
+  if(!p) return { ok:false, reason: programId != null && !getProgram(programId) ? 'gone' : 'program' };
   const date = weekDateOf(monday, day);
   const entry = programPlanOn(p, date)[day];
   if(!entry || entry.type !== 'workout') return { ok:false, reason:'past' };
@@ -38525,7 +38601,7 @@ async function weekSetSession(monday, day, exercises){
     const ops = (Array.isArray(w.ops) ? w.ops : (w.ops = [])).filter(op => !(op.t === 'session' && op.day === day));
     if(exercises) ops.push({ t:'session', day, id, exercises: JSON.parse(JSON.stringify(exercises)) });
     w.ops = ops;
-  }, { dates: [date] });
+  }, { dates: [date], programId: p.id });
 }
 /* The week back to its program: every change removed — only while every day a change touched is still ahead. */
 function weekOpDates(monday, ops){
@@ -38536,15 +38612,17 @@ function weekOpDates(monday, ops){
   });
   return out.filter((d, i, a) => d && a.indexOf(d) === i);
 }
-async function weekReset(monday){
-  const p = weekEditProgram();
+async function weekReset(monday, programId){
+  const p = weekOwnerProgram(programId);   // D180 (E127)
+  if(!p) return { ok:false, reason: programId != null && !getProgram(programId) ? 'gone' : 'program' };
   const w = weekPlanOf(p, monday);
   if(!w || !w.ops || !w.ops.length) return { ok:true };
-  return weekCommit(monday, x => { x.ops = []; }, { dates: weekOpDates(monday, w.ops) });
+  return weekCommit(monday, x => { x.ops = []; }, { dates: weekOpDates(monday, w.ops), programId: p.id });
 }
 /* Another week's changes, applied to this one (only when this week's days are all still ahead). */
-async function weekCopyFrom(srcMonday, monday){
-  const p = weekEditProgram();
+async function weekCopyFrom(srcMonday, monday, programId){
+  const p = weekOwnerProgram(programId);   // D180 (E127)
+  if(!p) return { ok:false, reason: programId != null && !getProgram(programId) ? 'gone' : 'program' };
   const src = weekPlanOf(p, srcMonday);
   /* D161 — a starting load was chosen for one session from what was logged then: it is not copied to another week */
   const ops = src && src.ops ? src.ops.filter(op => op && op.t !== 'load') : [];
@@ -38553,20 +38631,20 @@ async function weekCopyFrom(srcMonday, monday){
   return weekCommit(monday, w => {
     /* a session edit travels only to the same session: applyWeekOps keeps ignoring one whose day holds another */
     w.ops = JSON.parse(JSON.stringify(ops));
-  }, { dates });
+  }, { dates, programId: p.id });
 }
 /* What the athlete calls a week, and what they want to remember about it. Words only: no date rule applies. */
-async function weekSetWords(monday, name, note){
+async function weekSetWords(monday, name, note, programId){
   return weekCommit(monday, w => {
     w.name = String(name || '').trim().slice(0, 40) || undefined;
     w.note = String(note || '').trim().slice(0, 280) || undefined;
-  }, { meta:true });
+  }, { meta:true, programId });   // D180 (E127) — on the program whose week it is
 }
-async function weekDismiss(monday, id){
+async function weekDismiss(monday, id, programId){
   return weekCommit(monday, w => {
     const d = Array.isArray(w.dismissed) ? w.dismissed : (w.dismissed = []);
     if(d.indexOf(id) === -1) d.push(id);
-  }, { meta:true });
+  }, { meta:true, programId });   // D180 (E127)
 }
 
 /* ---------- This Week's drag, scoped ---------- */
@@ -38954,11 +39032,11 @@ async function weekSheetMoveTo(to){
   const st = weekSheetState;
   if(!st || !st.moving) return;
   const from = st.moving;
-  const before = snapshotWeekForUndo();
+  const before = snapshotWeekForUndo(st.programId);   // D180 (E127) — the sheet's own program, by id
   const p = getProgram(st.programId);
   const moving = p ? weekSessionName(p, weekDateOf(st.monday, from), from) : null;
   const other = p ? weekSessionName(p, weekDateOf(st.monday, to), to) : null;
-  const r = await weekSwapDays(st.monday, from, to);
+  const r = await weekSwapDays(st.monday, from, to, st.programId);
   st.moving = null;
   renderWeekSheet();
   weekSheetNotice(r.ok ? { snapshot: before, text: other ? `${moving} ⇄ ${other}, this week only` : `${moving} → ${DAY_LABEL_FULL[to]}, this week only` }
@@ -38988,30 +39066,31 @@ async function weekSheetUndo(){
 async function weekSheetApplyFix(a, b){
   const st = weekSheetState;
   if(!st) return;
-  const before = snapshotWeekForUndo();
-  const r = await weekSwapDays(st.monday, a, b);
+  const before = snapshotWeekForUndo(st.programId);
+  const r = await weekSwapDays(st.monday, a, b, st.programId);   // D180 (E127)
   renderWeekSheet();
   weekSheetNotice(r.ok ? { snapshot: before, text: `Moved to ${DAY_LABEL_FULL[b]}, this week only` } : { text: WEEK_BLOCK_WORDS[r.reason] || WEEK_BLOCK_WORDS.save });
 }
 async function weekSheetDismiss(id){
   const st = weekSheetState;
   if(!st) return;
-  await weekDismiss(st.monday, id);
+  const r = await weekDismiss(st.monday, id, st.programId);   // D180 (E127) — on the sheet's own program
   renderWeekSheet();
+  if(r && !r.ok) weekSheetNotice({ text: WEEK_BLOCK_WORDS[r.reason] || WEEK_BLOCK_WORDS.save });
 }
 async function weekSheetReset(){
   const st = weekSheetState;
   if(!st) return;
-  const before = snapshotWeekForUndo();
-  const r = await weekReset(st.monday);
+  const before = snapshotWeekForUndo(st.programId);
+  const r = await weekReset(st.monday, st.programId);   // D180 (E127)
   renderWeekSheet();
   weekSheetNotice(r.ok ? { snapshot: before, text: 'This week follows your program again' } : { text: WEEK_BLOCK_WORDS[r.reason] || WEEK_BLOCK_WORDS.save });
 }
 async function weekSheetCopyPrev(){
   const st = weekSheetState;
   if(!st) return;
-  const before = snapshotWeekForUndo();
-  const r = await weekCopyFrom(civilAddDays(st.monday, -7), st.monday);
+  const before = snapshotWeekForUndo(st.programId);
+  const r = await weekCopyFrom(civilAddDays(st.monday, -7), st.monday, st.programId);   // D180 (E127)
   renderWeekSheet();
   weekSheetNotice(r.ok ? { snapshot: before, text: "Last week's changes now apply to this week" } : { text: WEEK_BLOCK_WORDS[r.reason] || WEEK_BLOCK_WORDS.save });
 }
@@ -39020,7 +39099,9 @@ async function weekSheetSaveWords(){
   const st = weekSheetState;
   if(!st) return;
   const n = document.getElementById('wsvName'), t = document.getElementById('wsvNote');
-  await weekSetWords(st.monday, n ? n.value : '', t ? t.value : '');
+  const r = await weekSetWords(st.monday, n ? n.value : '', t ? t.value : '', st.programId);   // D180 (E127) — the sheet's own program
+  /* not saved: the words stay as typed, and the sheet says why */
+  if(r && !r.ok){ weekSheetNotice({ text: WEEK_BLOCK_WORDS[r.reason] || WEEK_BLOCK_WORDS.save }); return; }
   st.words = false;
   renderWeekSheet();
   /* D160 — focus returns to the control that opened the words */
@@ -39250,14 +39331,14 @@ function openProgramSessionEditorFromWeek(){
 let weekSessionDraft = null;   // { monday, day, name, base:[…], ex:[…], review:false }
 function openWeekSession(day){
   const st = weekSheetState;
-  const p = weekEditProgram();
+  const p = st ? weekOwnerProgram(st.programId) : null;   // D180 (E127) — the sheet's program, while it is the one being trained
   if(!st || !p) return;
   const date = weekDateOf(st.monday, day);
   if(weekChangeBlocker(p, [date])) return;
   const pd = getProgramWorkoutForDate(date, p);
   if(!pd || !pd.template) return;
   const ex = JSON.parse(JSON.stringify(pd.template.exercises || []));
-  weekSessionDraft = { monday: st.monday, day, date, name: pd.template.name, category: pd.category,
+  weekSessionDraft = { programId: p.id, monday: st.monday, day, date, name: pd.template.name, category: pd.category,
     base: JSON.parse(JSON.stringify(ex)), ex, review: false };
   renderWeekSession();
   const ov = document.getElementById('weekSessionOverlay');
@@ -39331,15 +39412,15 @@ function weekSessionDiff(d){
 function weekSessionReview(on){ const d = weekSessionDraft; if(!d) return; d.review = !!on; renderWeekSession(); }
 async function weekSessionApply(){
   const d = weekSessionDraft; if(!d) return;
-  const snap = snapshotWeekForUndo();   // D161 — a session changed for the week can be undone, like every other week change
-  const r = await weekSetSession(d.monday, d.day, d.ex);
+  const snap = snapshotWeekForUndo(d.programId);   // D161 — a session changed for the week can be undone, like every other week change
+  const r = await weekSetSession(d.monday, d.day, d.ex, d.programId);   // D180 (E127) — the program the session was opened from
   const before = d;
   closeWeekSession();
   weekSheetNotice(r.ok ? { snapshot: snap, text: `${thisWeekShortName(before.name)} changed for this week` } : { text: WEEK_BLOCK_WORDS[r.reason] || WEEK_BLOCK_WORDS.save });
 }
 async function weekSessionRestore(){
   const d = weekSessionDraft; if(!d) return;
-  const r = await weekSetSession(d.monday, d.day, null);
+  const r = await weekSetSession(d.monday, d.day, null, d.programId);   // D180 (E127)
   const before = d;
   closeWeekSession();
   weekSheetNotice(r.ok ? { text: `${thisWeekShortName(before.name)} follows your program again` } : { text: WEEK_BLOCK_WORDS[r.reason] || WEEK_BLOCK_WORDS.save });
@@ -39821,9 +39902,10 @@ function guideItemFor(s, x){
   const chosen = own != null && own === sugLoad && loadKind;
   const similar = !!(s.program && s.editable && kind === 'stalled');
   const value = sugLoad != null ? sugLoad : (rec.reps != null ? rec.reps : '');
-  const fp = [kind, curLoad, sugLoad, own, rec.reps, last ? last.date + '/' + last.weight + '/' + last.topReps : '-', s.date, sets, rx.reps, planned.load, (planned.reps || []).join(',')].join('|');
+  /* D180 (E127) — the program is part of what was shown: a card drawn for one program is never applied to another */
+  const fp = [kind, curLoad, sugLoad, own, rec.reps, last ? last.date + '/' + last.weight + '/' + last.topReps : '-', s.date, sets, rx.reps, planned.load, (planned.reps || []).join(','), s.program ? s.program.id : '-'].join('|');
   return { id: 'g:' + s.date + ':' + key, key, name, date: s.date, day: s.day, category: s.category,
-    session: thisWeekShortName(s.template.name || CAT_LABEL[s.category] || 'Workout'), program: !!s.program,
+    session: thisWeekShortName(s.template.name || CAT_LABEL[s.category] || 'Workout'), program: !!s.program, programId: s.program ? s.program.id : null,
     kind, tag: rec.tag, state: (() => { try{ return exerciseDetailStateOf(rec); }catch(e){ return null; } })(), why, engineWhy: rec.why || '', bw, rx, phase: s.phase, deload: !!s.deload,
     current: { load: curLoad, reps: bw ? (last ? last.topReps : null) : null, own: own != null },
     suggested: { load: sugLoad, reps: bw ? (rec.reps != null ? rec.reps : null) : null },
@@ -39965,9 +40047,9 @@ function guideToggleAll(){
 
 /* ---------- acting on one ---------- */
 /* One lift's starting load for one session, this week only (null clears it). */
-async function weekSetStartLoad(monday, day, key, load, basis){
-  const p = weekEditProgram();
-  if(!p) return { ok:false, reason:'program' };
+async function weekSetStartLoad(monday, day, key, load, basis, programId){
+  const p = weekOwnerProgram(programId);   // D180 (E127)
+  if(!p) return { ok:false, reason: programId != null && !getProgram(programId) ? 'gone' : 'program' };
   const date = weekDateOf(monday, day);
   const entry = programPlanOn(p, date)[day];
   if(!entry || entry.type !== 'workout' || !key) return { ok:false, reason:'past' };
@@ -39976,7 +40058,7 @@ async function weekSetStartLoad(monday, day, key, load, basis){
     const ops = (Array.isArray(w.ops) ? w.ops : (w.ops = [])).filter(op => !(op.t === 'load' && op.day === day && op.ex === key));
     if(load > 0) ops.push({ t:'load', day, id, ex: key, load: Number(load), basis: basis || 'none' });
     w.ops = ops;
-  }, { dates: [date] });
+  }, { dates: [date], programId: p.id });
 }
 async function guideApply(id, fp, which){
   /* recomputed now: a suggestion shown before a workout was logged, or before the week changed, is not applied */
@@ -39995,8 +40077,8 @@ async function guideApply(id, fp, which){
     return { ok:false, reason: it && it.fp === fp ? 'planned' : 'stale' };
   }
   const monday = civilMonday(it.date);
-  const before = snapshotWeekForUndo();
-  const r = which === 'current' || !it.backTo ? await weekSetStartLoad(monday, it.day, it.key, to, it.basis) : await weekSetStartLoad(monday, it.day, it.key, 0, null);
+  const before = snapshotWeekForUndo(it.programId);
+  const r = which === 'current' || !it.backTo ? await weekSetStartLoad(monday, it.day, it.key, to, it.basis, it.programId) : await weekSetStartLoad(monday, it.day, it.key, 0, null, it.programId);   // D180 (E127)
   const words = which === 'current' || !it.backTo ? `${DAY_LABEL_FULL[it.day]}'s ${it.name} starts at ${fmtLoad(to)}, your choice, this session only.`
     : `${DAY_LABEL_FULL[it.day]}'s ${it.name} is back on LOOP's plan: ${fmtLoad(to)}.`;
   guideState.done = r.ok ? it.id : null;
@@ -40016,7 +40098,7 @@ async function guideDismiss(id){
   let it = null;
   try{ it = deriveNextSessionGuidance().items.find(x => x.id === id) || null; }catch(e){ it = null; }
   if(!it) return;
-  if(it.program) await weekDismiss(civilMonday(it.date), it.dismissId);
+  if(it.program) await weekDismiss(civilMonday(it.date), it.dismissId, it.programId);   // D180 (E127)
   else {
     try{
       const l = JSON.parse(sessionStorage.getItem('loop_guideDismissed') || '[]') || [];
@@ -40783,7 +40865,7 @@ async function reviewDismiss(id){
   if(!x) return;
   const sugs = deriveProgramSuggestions(p);
   const i = sugs.findIndex(s => s.id === id);
-  await weekDismiss(x.monday, id);
+  await weekDismiss(x.monday, id, p.id);   // D180 (E127) — the program the review is of
   const next = deriveProgramSuggestions(reviewProgram());
   const after = next[Math.min(i, next.length - 1)];
   reviewRerender(after ? 'rvgo-' + after.id : 'rvp-' + (reviewState.period || 'last'));
@@ -40964,13 +41046,22 @@ function pgxMinutesText(p){
   if(!m || !m.max) return '';
   return '~' + (m.min && m.min !== m.max ? m.min + '–' + m.max : m.max) + ' min';
 }
-function pgxIdentityHtml(p, life, days, upcomingFrom){
+function pgxIdentityHtml(p, life, days, upcomingFrom, m){
   const goal = pgxGoalSentence(p);
   const weeks = Math.max(1, parseInt(p.durationWeeks, 10) || 1);
-  const facts = [days ? days + ' day' + (days === 1 ? '' : 's') + ' a week' : '', weeks + ' week' + (weeks === 1 ? '' : 's'), pgxMinutesText(p)].filter(Boolean);
+  let facts = [days ? days + ' day' + (days === 1 ? '' : 's') + ' a week' : '', weeks + ' week' + (weeks === 1 ? '' : 's'), pgxMinutesText(p)].filter(Boolean);
   const status = life === 'upcoming' ? 'Starts ' + blockDateLabel(upcomingFrom, true) : PGX_STATUS[life] || '';
+  /* D180 — the first view: the status, the week and the phase in one line, so the next action stays in view on a small
+     phone. The days, weeks and session length are told with the phases, under the next action (pgxPhaseHtml); a finished
+     program's weeks, days and dates are told once, by its results. */
+  if(life === 'ended' || life === 'completed') facts = [];
+  else if(m){
+    const cur = (m.phases || []).find(x => x.now) || null;
+    facts = m.week !== null && m.week !== undefined ? ['Week ' + m.week + ' of ' + m.total].concat(cur && cur.name ? [cur.name] : []) : [weeks + ' week' + (weeks === 1 ? '' : 's')];
+  }
+  const long = String(p.name || '').length > 30;
   return `<header class="pgx-id pgx-life-${life}">
-      <h2 class="pgx-name" id="pgxName">${escapeHtml(p.name || 'Your program')}</h2>
+      <h2 class="pgx-name${long ? ' is-long' : ''}" id="pgxName">${escapeHtml(p.name || 'Your program')}</h2>
       <p class="pgx-goal">${escapeHtml(goal || 'Your own program. It has no goal set.')}</p>
       <p class="pgx-facts"><span class="pgx-status"><i aria-hidden="true"></i>${escapeHtml(status)}</span>${facts.map(f => '<span class="pgx-sep" aria-hidden="true">·</span><span class="pgx-fact">' + escapeHtml(f) + '</span>').join('')}</p>
     </header>`;
@@ -40978,7 +41069,7 @@ function pgxIdentityHtml(p, life, days, upcomingFrom){
 
 /* The phase: where the athlete is in the program's weeks, what this stretch is for, and what comes next. The weeks are
    drawn as a strip coloured by the phases the athlete wrote; the words carry every fact the picture shows. */
-function pgxPhaseHtml(m, p){
+function pgxPhaseHtml(m, p, days){
   const cur = m.phases.find(x => x.now) || null;
   const block = cur ? (p.blocks || []).find(b => b.startWeek === cur.from && b.endWeek === cur.to) || null : null;
   const purpose = block ? phasePurposeText(block) : '';
@@ -41001,7 +41092,7 @@ function pgxPhaseHtml(m, p){
     : '';
   let next = '';
   if(m.paused){
-    next = 'Paused since ' + blockDateLabel(m.pausedOn || localDateStr(), true) + '. Your weeks wait while it is paused, and nothing counts as missed.';
+    next = '';   // D180 — said by the paused card, beside its Resume (pgxPausedHtml)
   } else if(m.upcoming){
     const first = m.phases[0];
     next = 'Starts ' + blockDateLabel(m.start, true) + (first ? ', with ' + first.name + '.' : '.');
@@ -41015,7 +41106,9 @@ function pgxPhaseHtml(m, p){
   const stWord = { done: 'done', now: 'now', ahead: 'ahead' };
   const spoken = (m.week === null ? m.total + ' weeks' : 'Week ' + m.week + ' of ' + m.total) + (cur ? ', ' + cur.name : '')
     + (m.phases.length > 1 ? '. ' + m.phases.map(x => x.name + ' weeks ' + x.from + ' to ' + x.to + ', ' + stWord[stOf(x)] + (x.type === 'deload' ? ', lighter' : '')).join('; ') : '');
-  const resume = m.paused ? `<button type="button" class="tw-cta pgx-primary pgx-resume" onclick="pgxResume()">Resume program</button>` : '';
+  /* D180 — the program's shape, told here once (the lead card's line says where the athlete is) */
+  const weeks = Math.max(1, parseInt(p && p.durationWeeks, 10) || 1);
+  const shape = [days ? days + ' day' + (days === 1 ? '' : 's') + ' a week' : '', weeks + ' week' + (weeks === 1 ? '' : 's'), p ? pgxMinutesText(p) : ''].filter(Boolean);
   return `<section class="pgx-phase${m.paused ? ' is-paused' : ''}" aria-labelledby="pgxPhaseH">
       <div class="pgx-phase-top">
         <h3 class="pgx-week" id="pgxPhaseH">${m.week === null ? escapeHtml(m.total + ' weeks') : `Week <b>${m.week}</b> <span>of ${m.total}</span>`}</h3>
@@ -41024,8 +41117,18 @@ function pgxPhaseHtml(m, p){
       ${purpose ? `<p class="pgx-purpose">${escapeHtml(purpose)}</p>` : ''}
       <div class="pgx-strip" role="img" aria-label="${escapeAttr(spoken)}">${segs.join('')}</div>
       ${names}
+      ${shape.length ? `<p class="pgx-facts pgx-shape">${shape.map((f, i) => (i ? '<span class="pgx-sep" aria-hidden="true">·</span>' : '') + '<span class="pgx-fact">' + escapeHtml(f) + '</span>').join('')}</p>` : ''}
       ${next ? `<p class="pgx-next-ph">${escapeHtml(next)}</p>` : ''}
-      ${resume}
+    </section>`;
+}
+/* D180 — a paused program's one action, where the next workout would be: since when, what pausing means, Resume */
+function pgxPausedHtml(m, quiet){
+  if(!m || !m.paused) return '';
+  return `<section class="pgx-hero is-paused" aria-labelledby="pgxHeroH">
+      <p class="pgx-k">Paused</p>
+      <h3 class="pgx-hero-t" id="pgxHeroH"><span>Paused since ${escapeHtml(blockDateLabel(m.pausedOn || localDateStr(), true))}</span></h3>
+      <p class="pgx-hero-s">Your weeks wait while it is paused, and nothing counts as missed.</p>
+      <button type="button" class="${quiet ? 'pgx-secondary' : 'tw-cta pgx-primary'} pgx-resume" onclick="pgxResume()">Resume program</button>
     </section>`;
 }
 async function pgxResume(){
@@ -41107,9 +41210,10 @@ function pgxHeroHtml(n, quiet){
   const start = n.kind === 'start';
   /* D179B — while an unfinished workout waits above (its Resume the page's one primary action), Start and Preview step
      down to secondary: one primary button per screen */
+  const longT = String(n.tpl.name || '').length > 30;   // D180 — a long name steps down a size on a phone, never cut
   return doneLine + `<section class="pgx-hero${quiet ? ' is-quiet' : ''}" data-fam="${trainFamilyOf(n.cat)}" aria-labelledby="pgxHeroH">
       <p class="pgx-k">${escapeHtml(start ? 'Today' : 'Next · ' + n.when)}</p>
-      <h3 class="pgx-hero-t" id="pgxHeroH">${workoutIconHtml(wid, 'md')}<span>${escapeHtml(n.tpl.name || CAT_LABEL[n.cat] || 'Workout')}</span></h3>
+      <h3 class="pgx-hero-t${longT ? ' is-long' : ''}" id="pgxHeroH">${workoutIconHtml(wid, 'md')}<span>${escapeHtml(n.tpl.name || CAT_LABEL[n.cat] || 'Workout')}</span></h3>
       ${muscles ? `<p class="pgx-hero-m">${muscles}</p>` : ''}
       ${size ? `<p class="pgx-hero-s">${escapeHtml([CAT_LABEL[n.cat], size].filter(Boolean).join(' · '))}</p>` : ''}
       ${start
@@ -41481,7 +41585,10 @@ function pgxSelectWeek(monday){
   try{
     const d = document.getElementById('pgxWeek');
     const r = d && d.getBoundingClientRect ? d.getBoundingClientRect() : null;
-    if(r && r.top > window.innerHeight - 140) d.scrollIntoView({ block: 'start', behavior: pgxReducedMotion() ? 'auto' : 'smooth' });
+    /* D180 — the week now sits above the roadmap: a week chosen below it is brought back into view */
+    const sc = d && d.closest ? d.closest('.sheet-scroll') : null;
+    const top0 = sc && sc.getBoundingClientRect ? sc.getBoundingClientRect().top : 0;
+    if(r && (r.top < top0 || r.top > window.innerHeight - 140)) d.scrollIntoView({ block: 'start', behavior: pgxReducedMotion() ? 'auto' : 'smooth' });
   }catch(e){}
 }
 /* The one way into a week: the Program page's My plan at that week (this week when none is given), then the place asked
@@ -41525,9 +41632,9 @@ function pgxScopeHtml(p){
   let run = null;
   try{ run = weekEditProgram(); }catch(e){ run = null; }
   if(!run || !p || run.id !== p.id) return '';
+  /* D180 — one paragraph: the week's own hint (hold to move · this week only) says how */
   return `<div class="pgx-scope" role="note">
-      <p><b>This week only.</b> Choose a week, then hold a workout and drag it to another day, or tap Move. Open a workout to change it for that week alone.</p>
-      <p><b>Every week.</b> To change a session in every week from now on, use <button type="button" class="pgx-inline" onclick="openProgramSessionEditorFromWeek()">Every week</button> below.</p>
+      <p><b>This week only:</b> a move or a change made here applies to the week below. To change a session in every week from now on, use <button type="button" class="pgx-inline" onclick="openProgramSessionEditorFromWeek()">Every week</button>.</p>
     </div>`;
 }
 /* A program whose weeks are over: its results first (the completion panel, in the lead card), then the way on. */
@@ -63900,11 +64007,14 @@ function renderMyTraining(){
     const stale = (() => { try{ return activeDraftInfo && activeDraftInfo.stale ? draftRecoveryHtml(activeDraftInfo).split('drTitle').join('pgxDrTitle') : '';   /* Today draws the same card: its own ids */ }catch(e){ return ''; } })();
     /* D179B — one lead card (the program, what it is for, where the athlete is: identity and phase together), the one
        next action, then the week. Two columns from tablet width; on a phone the columns' boxes vanish (display contents). */
+    /* D180 — the lead card says which program, what it is for and where the athlete is in one line; the one next action
+       follows at once (a paused program's Resume in its own card); the phases, the strip and the program's shape after it */
     overview = '<div class="pgx-cols"><div class="pgx-col pgx-col-a">'
-      + `<section class="pgx-lead pgx-life-${life}" aria-labelledby="pgxName">` + pgxIdentityHtml(subject, life, journey.days, journey.start)
-      + pgxPhaseHtml(journey, subject) + '</section>'
+      + `<section class="pgx-lead pgx-life-${life}" aria-labelledby="pgxName">` + pgxIdentityHtml(subject, life, journey.days, journey.start, journey) + '</section>'
       + stale.split('class="dr-go"').join('class="dr-go tw-cta pgx-primary"')   // its Resume is the page's one primary action
       + pgxHeroHtml(next, !!stale)
+      + pgxPausedHtml(journey, !!stale)
+      + pgxPhaseHtml(journey, subject, journey.days)
       + '</div><div class="pgx-col pgx-col-b">'
       + pgxWeekHtml(journey)
       + pgxAttentionHtml(subject)
@@ -63929,7 +64039,7 @@ function renderMyTraining(){
   /* ---- My plan: every week, the sessions, and the settings ---- */
   /* D179B — what a change reaches, the roadmap, the chosen week itself (the week editor, docked), then every week */
   const plan = '<div class="pgx-cols"><div class="pgx-col pgx-col-a">'
-    + (subject ? pgxScopeHtml(subject) + '<div id="pgxMapHost">' + pgxRoadmapHtml(subject) + '</div>' + pgxDockHtml() : '')
+    + (subject ? pgxScopeHtml(subject) + pgxDockHtml() + '<div id="pgxMapHost">' + pgxRoadmapHtml(subject) + '</div>' : '')   // D180 — the chosen week first, every week under it
     + '</div><div class="pgx-col pgx-col-b">'
     + (t.hasProgram && !finishedSum ? myTrainingSessionsHtml(t) : '')
     + pgxSettingsHtml(t, subject)

@@ -3384,17 +3384,33 @@ ends. Measured at 320, 360, 390 and 430: every chip hit-tests on the card, and o
 stat beside the sets and the time. The summary's stage now shows volume only when there is some; the exercises and sets
 are always shown. `sessionVolume` is unchanged.
 
-## E127 — A week's name, note or dismissal saved from another program's week sheet lands on the active program · P4 · OPEN
+## E127 — A week change could be written to a program other than the one whose week it was · P2 · CLOSED (10.103)
 
-Found by D179B's premortem and confirmed in the test harness on 10.101 and 10.102 alike. `weekSetWords` and `weekDismiss`
-write through `weekCommit(…, { meta: true })`, which takes `getActiveProgram()`, not the program the sheet shows
-(`weekSheetState.programId`). The week sheet opened for another program's week (Program details' week links) still offers
-"Name this week or add a note" in Notes and changes: saving there writes `weekPlans[<that Monday>].name` into the
-**active** program, at a Monday outside its weeks (measured: a completed program's 10 Aug week named → the current
-program, begun 21 Sep, gained `weekPlans['2026-08-10'].name`; the completed program unchanged). No schedule, count,
-fulfilment or record reads it (the Monday is outside the active program's weeks), so nothing shown changes; it is a stray
-field. D179B does not change the week writers. Fix for the owner's next phase: write meta changes to the sheet's own
-program, or offer names, notes and dismissals only on the program being trained.
+Recorded in 10.102 (D179B) as P4: a week's name, note or dismissal saved from another program's week sheet landed on the
+active program. D180 traced every week writer and found it wider, reproduced on 10.102 in the test harness (Contract 305 B,
+two programs over the same weeks) and in a real browser (rig180):
+- **Words and dismissals** went through `weekCommit(…, { meta: true })`, which took `getActiveProgram()`, never the sheet's
+  `weekSheetState.programId`: another program's week name landed on the active program (and titled its week of the same
+  Monday); a completed program's own week, named on My plan with no program active, was not saved at all — and the words
+  box closed as if it had been.
+- **Moves, a session customised for a week, reset, copy and starting loads** were written to `weekEditProgram()` — whichever
+  program was being trained at the moment of the save. A move begun in one program's week and finished after another
+  program was made active (another tab) wrote a swap into the other program and said "Pull A → Thursday, this week only"
+  with Undo; a session customised in one program and applied after the switch replaced the other program's Friday.
+- **Words saved after their program was deleted** (another tab) went to whichever program was active by then.
+- **Coaching**: a suggestion card drawn for one program could be applied to another whose same day held the same lift
+  (the fingerprint did not name the program).
+
+Fixed in D180: one function, `weekOwnerProgram(programId, meta)`, finds the program a week change is written to, by id —
+for days (moves, sessions, reset, copy, loads) only while that program is the one being trained, for words and dismissals
+the program whose week it is, whatever its state; never another program. Every editor passes its own program
+(`weekSheetState.programId`, the customise sheet's `programId`, the coaching card's `programId`, the review's program);
+This Week's own moves pass none and mean the program being trained, as before. A program that is gone writes nothing and
+the sheet says so ("This program is no longer on this device, so nothing was saved."); words that did not save stay as
+typed. The coaching fingerprint names its program. Nothing stored changes shape: weekPlans stay on each program, so
+reload, Undo (a snapshot names its program), backup and restore keep each change where it was made (Contract 305
+B10–B13). Stray names already written to an active program by 10.102 are left as they are: nothing records which program
+they were meant for, so none is moved (no migration).
 
 ## E128 — A double tap on a set's Done could switch the exercise to Bodyweight on a tablet, clearing its loads · P2 · CLOSED (10.102)
 

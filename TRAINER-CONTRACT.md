@@ -21949,3 +21949,44 @@ listener (d179bRecentTickIn); after the window the switch works as before.
 
 **Unchanged.** Every engine and writer (the week rules, D159's one writer with its D43 pairing check and Undo, the drag,
 fulfilment, the review, the save, the score, XP, completion, the lifecycle — E128's guard lets go of a stray press, it changes no writer), the markup, the storage keys. Contract 304.
+
+## §226 — EVERY WEEK CHANGE BELONGS TO ONE PROGRAM; THE PROGRAM PAGE'S FIRST VIEW (D180 · LOOP 10.103 · loop-v280)
+
+**The owner of a week change (E127 closed).** A week change is written to the program that owns the editor it was made in,
+found by id in one place: `weekOwnerProgram(programId, meta)`. A change to a week's days — a move (`weekSwapDays`), a
+session customised for the week (`weekSetSession`), reset (`weekReset`), copy (`weekCopyFrom`), a starting load
+(`weekSetStartLoad`) — is written only while that program is the one being trained (`weekEditProgram`, D160's rule,
+unchanged). A week's name and note (`weekSetWords`) and a set-aside suggestion (`weekDismiss`) are kept on the program whose
+week it is, whatever its state (a completed program's week can be named on its own page). An id naming no program, or a
+program no longer being trained, writes nothing: `weekCommit` refuses with `program`, or `gone` when the program no longer
+exists ("This program is no longer on this device, so nothing was saved."). It never falls back to the active program.
+Every editor passes its own program: the week editor `weekSheetState.programId` (docked on My plan or as a sheet), the
+customise sheet the program it was opened from (`weekSessionDraft.programId`), a coaching card its `programId` (and its
+fingerprint names the program, so a card drawn for one program is never applied to another), the review its program.
+This Week's own moves pass none and mean the program being trained, as they always did. Undo's snapshot names the program
+it holds. Words that did not save stay as typed, with the reason. Opening and looking at weeks writes nothing. Nothing
+stored changes shape (weekPlans on each program), so reload, backup and restore keep every change on its own program; no
+data is migrated (names 10.102 wrote to an active program carry no record of the program meant, so none is moved).
+
+**The first view.** On a phone the Program page's Overview reads: the lead card — the program's name, what it is for, and
+one line saying where the athlete is (`Active · Week 5 of 8 · Build`; `Paused · …`; `Starts Mon, Sep 21 · 8 weeks`) — then
+the one next action at once (Start, Preview, Resume workout; for a paused program its own card: Paused since …, what pausing
+means, Resume program, `pgxPausedHtml`), then the phases card (`pgxPhaseHtml`: Week N of M, the phase and its purpose, the
+strip, each phase done / Now / ahead / lighter, and the program's shape — days a week, weeks, session length). Measured on
+10.102, the next action fell below the first screen at 320×568 and 375×667 in every state and at 390×844 with long names;
+on 10.103 it is on the first screen in every state at 320, 375, 390 and 430 wide, long names included. Long program and
+workout names step down one size on a phone (never clamped or cut); on the smallest phones (320 wide) the cards sit a little
+closer and, beside a long workout name, its muscles are left to View. A finished program's lead card says its status
+alone: its weeks, days and dates are said once, by its results. A finished program's next step stays D42's choice: a
+primary is offered only where the evidence supports one.
+
+**My plan.** The chosen week is drawn first — its head (This week · Week 5 of 8, the phase, done and planned), its days with
+their status and Move — and the roadmap of every week under it; choosing a week there draws it above and brings it into
+view (`pgxSelectWeek` scrolls both ways). The line about what a change reaches is one paragraph: this week only, or Every
+week. The chosen week is marked as chosen (its card's ring).
+
+**Unchanged.** Every engine and reader: the week rules and the drag (D159–D167), the week editor's drawing, This Week, the
+journey and the roadmap's model, fulfilment, the save (D179A), Session Score, XP, records, PRs, D49/D125, coaching's rules,
+periodization, pause and resume, completion, D42, Friends, backups and every storage key. The E128 guard and D177's double-tap
+protections are unchanged (rig180: a double tap never reaches Bodyweight; a deliberate tap after the window does).
+Contract 305 holds it; Contract 304 runs with 10.102's Program page and week writers put back.
