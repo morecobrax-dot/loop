@@ -21900,3 +21900,52 @@ editor (what is entered there is the record), and Finish's own guard against a d
 **A double tap on Done (E126).** The first press completes the set and the next set rises under the finger; the second
 press of the same double tap ticked it too — which, with save truth, would have saved a set the athlete never did. A press
 on another set's tick in the same exercise within 450 ms of a set completing is let go (`d179RecentTickNear`).
+
+## §225 — ONE PROGRAM, ONE PLACE TO CHANGE IT (D179B · LOOP 10.102 · loop-v279)
+
+**What was confusing (measured on 10.101).** My plan opened on eight week rows that said only "Week 5 · Oct 19–25 · 0 of 3
+done"; what a week held, and every way to change it, was a sheet away, and changing one session of one week was three
+layers deep (My plan → week sheet → Training details → a second sheet). "Your sessions · tap to edit" rewrote every week
+without saying so; the week sheet changed one week in grey small print. Today's Edit week, the Overview's Edit schedule
+and a My plan row were three ways into one editor, none of them the Program page. The Overview's first card was two (bare
+identity, then a phase card) and its phase legend did not say which phases were done or ahead. Program details repeated
+the home for the current program with its own count ("8 of 13 planned sessions logged" beside the Overview's "8 of 12
+sessions done so far").
+
+**One destination.** The week editor (D159–D167: the schedule, Move, the hold and drag, a session customised for one week,
+reset, copy, name and note, coaching, the notices and Undo) is docked on My plan: `renderWeekSheet` is unchanged but for
+where it draws (`weekSheetBodyEl`), its notices and Undo for where they show (`weekSheetNoticeEl`, a host at the page's foot
+that a redraw does not replace), its gestures for which list they attach to. `weekSheetState.docked` marks it; it is
+dropped on leaving My plan or the page, and the sheet opened over the page (Program details' other weeks) empties My
+plan's copy first, so no id is ever in the document twice. Every way into a week — Today's Edit week, the Overview's Edit
+week and its days, a coaching line (`openGuideFor`), a Results suggestion (`reviewOpen`) — is `openProgramWeek(monday,
+opts)`: My plan at that week, then the place asked for (a session's exercises, the move picker, a section). A phase roadmap
+of week chips chooses the week (`pgxSelectWeek`): each says in a mark and in words what its week sheet says. A change
+made there reaches the roadmap at once (`pgxRefreshMap`) and the rest of the page when the athlete leaves My plan or the
+page (`pgxStale`, the week changes as last drawn).
+
+**What a change reaches.** My plan says it first: this week only (choose a week, drag or Move, change a workout for that
+week) or every week (the program's sessions, now headed Every week, which say they change every week from now on and that
+a week changed by hand keeps its own changes). Only for the program being trained.
+
+**The Overview.** One lead card: name, goal, status, days, weeks, minutes; Week N of M and the phase, its purpose, the
+strip, each phase with a tick (done), Now, or Lighter; what comes next. Then one primary action: Start, Resume (a workout
+under way, or one left on an earlier day — its Resume is the primary and today's Start steps down), Resume program, the
+first session's preview, or for a finished program its results in the lead card and its next steps. Program details for
+the program on the page is management: phases, pause and resume, complete, delete. Results drops the sentence that
+repeated its three numbers when sessions were due.
+
+**D179A's follow-ups.** The review step's "N of M exercises logged" counted exercises with every set done beside "2 sets
+done will be saved": it now says "complete" and names the partly done ones. A guided program workout saved with two of
+nine sets fulfils its planned session exactly as before (no adherence policy change); its Session Score (completion 22%,
+the skipped exercises named), its XP (2 working sets) and the week's Planned and done (Push A 2 of 9 sets) say how much was
+done.
+
+**E128 (closed).** On a tablet (768 wide) the card settles after a set's Done so that the exercise's Bodyweight switch
+lies under the finger: the second press of a double tap ticked it and toggleBW cleared every load of the exercise, done
+sets too (rig178 U1 on 10.101: 150 lb saved as BW, its Rep PR and 10 XP gone). E126's guard covered only the ticks. Now a
+press on an exercise's Bodyweight switch within 450 ms of one of its sets completing is let go, by its own capture
+listener (d179bRecentTickIn); after the window the switch works as before.
+
+**Unchanged.** Every engine and writer (the week rules, D159's one writer with its D43 pairing check and Undo, the drag,
+fulfilment, the review, the save, the score, XP, completion, the lifecycle — E128's guard lets go of a stray press, it changes no writer), the markup, the storage keys. Contract 304.

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "appId": "loop",
-  "version": "10.101",
+  "version": "10.102",
   "phase": null,
-  "status": "stable",
+  "status": "release_ready",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.101 is live (loop-v278, released 2026-11-28). Next: D179B, the premium Programs experience.",
+  "nextAction": "LOOP 10.102 release (loop-v279): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
   "blocker": null,
-  "updatedAt": "2026-11-28T18:02:34Z"
+  "updatedAt": "2026-11-29T02:53:39Z"
 }

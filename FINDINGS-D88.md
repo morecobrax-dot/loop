@@ -3384,6 +3384,31 @@ ends. Measured at 320, 360, 390 and 430: every chip hit-tests on the card, and o
 stat beside the sets and the time. The summary's stage now shows volume only when there is some; the exercises and sets
 are always shown. `sessionVolume` is unchanged.
 
+## E127 — A week's name, note or dismissal saved from another program's week sheet lands on the active program · P4 · OPEN
+
+Found by D179B's premortem and confirmed in the test harness on 10.101 and 10.102 alike. `weekSetWords` and `weekDismiss`
+write through `weekCommit(…, { meta: true })`, which takes `getActiveProgram()`, not the program the sheet shows
+(`weekSheetState.programId`). The week sheet opened for another program's week (Program details' week links) still offers
+"Name this week or add a note" in Notes and changes: saving there writes `weekPlans[<that Monday>].name` into the
+**active** program, at a Monday outside its weeks (measured: a completed program's 10 Aug week named → the current
+program, begun 21 Sep, gained `weekPlans['2026-08-10'].name`; the completed program unchanged). No schedule, count,
+fulfilment or record reads it (the Monday is outside the active program's weeks), so nothing shown changes; it is a stray
+field. D179B does not change the week writers. Fix for the owner's next phase: write meta changes to the sheet's own
+program, or offer names, notes and dismissals only on the program being trained.
+
+## E128 — A double tap on a set's Done could switch the exercise to Bodyweight on a tablet, clearing its loads · P2 · CLOSED (10.102)
+
+Found by rig178's U1 (D178's browser rig, restated for D179A/E126) at 768×1024 while verifying D179B; reproduced on 10.101
+(the live release) and the 10.102 candidate alike, every run. The first press of a double tap completes the set; the card
+settles so that, at 768 wide, the exercise's **Bodyweight** switch (`.bw-toggle`) lies where the finger is (measured:
+`elementFromPoint` 120 ms after the first press is the switch's label; at 390 it is the next set's Done, which E126 already
+lets go). The second press ticked the switch, and `toggleBW` cleared every load of the exercise, done sets too: the saved
+workout held Bench Press 150 × 9, 150 × 8 as BW × 9, BW × 8, and lost its Rep PR (76 XP → 66). E126's guard covered only the
+set ticks. Fixed in D179B: a press on an exercise's Bodyweight switch within 450 ms of one of its sets completing is let go
+(`d179bRecentTickIn`, its own window capture listener, beside D179A's); after the window the switch works as before.
+Proof: rig178 U1 fails on 10.101 at 768×1024 and passes on 10.102; Contract 304 E4. Workouts already saved are not changed
+(a stored BW set cannot be told from a deliberate one).
+
 ## Not findings — checked and clean
 
 Recorded so a later pass does not re-litigate them.

@@ -12791,6 +12791,137 @@ header{ padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom:
 }
 #logOverlay .ws-save-truth b{ color: var(--text); font-weight: 700; }
 /* ==== D179A SAVE TRUTH END ==== */
+/* ==== D179B PROGRAMS BEGIN ==== */
+/* D179B — PREMIUM PROGRAMS. One lead card carries the program (identity and phase together, violet: the program's own
+   context); one primary action follows; then the week. My plan holds the week itself — the week editor, docked on the
+   page under a phase roadmap of weeks — and says what a change reaches before anything changes. From tablet width the
+   page uses two columns instead of a stretched phone column. Category colours, green for done and the D165 band are
+   unchanged; nothing new glows. Presentation only; Reduce Motion stills every movement (the global rule). */
+
+/* ---------- columns: on a phone their boxes vanish; from tablet width, two ---------- */
+.pgx-cols, .pgx-col{ display: contents; }
+.pgx-col > .sec-head{ margin: 6px 0 -6px; }
+
+/* ---------- the lead card: who, what for, where ---------- */
+.pgx-lead{
+  display: flex; flex-direction: column; gap: 14px; padding: 18px 16px 16px; border-radius: var(--r-card);
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(143,124,247,0.20) 0%, rgba(143,124,247,0.06) 46%, rgba(143,124,247,0) 72%),
+    linear-gradient(180deg, #141B2B 0%, #0F1522 100%);
+  box-shadow: inset 0 0 0 1px rgba(143,124,247,0.26), inset 0 1px 0 var(--edge-hi), 0 22px 40px -28px rgba(0,0,0,0.9);
+}
+.pgx-lead .pgx-id{ padding: 0; gap: 6px; }
+.pgx-lead .pgx-facts{ display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; }
+.pgx-lead .pgx-phase, .pgx-lead .pgx-phase.is-paused{
+  padding: 14px 0 0; border-radius: 0; background: none; box-shadow: none; border-top: 1px solid rgba(164,147,255,0.18);
+}
+.pgx-lead .pgx-phase.is-paused .pgx-wk.is-now{ background: var(--c-effort); }
+/* each phase: a tick behind, Now, Lighter — words and marks, not colour alone */
+.pgx-ph{ align-items: center; }
+.pgx-ph.is-done span{ color: var(--text-dim); font-weight: 500; }
+.pgx-ph-ok{
+  display: inline-grid; place-items: center; flex: 0 0 auto; width: 15px; height: 15px; border-radius: 50%;
+  background: rgba(164,147,255,0.26); color: #E4DEFF;
+}
+.pgx-ph-now, .pgx-ph-lt{ padding: 3px 7px; border-radius: 999px; font: 700 11px/1 var(--font-ui); font-style: normal; white-space: nowrap; }
+.pgx-ph-now{ background: rgba(185,173,255,0.22); color: #E4DEFF; }
+.pgx-ph-lt{ background: rgba(148,170,205,0.12); color: var(--text-dim); }
+/* a finished program: its results in the lead card, named once */
+.pgx-lead .pc{ padding: 14px 0 0; border-top: 1px solid rgba(164,147,255,0.18); }
+.pgx-lead .pc-mark, .pgx-lead .pc-kicker, .pgx-lead .pc-name{ display: none; }
+.pgx-lead .pc-meta{ margin-top: 0; font-family: var(--font-ui); font-size: 13px; }
+.pgx-lead .pc-line{ margin-top: 8px; font-size: 14.5px; color: var(--text); }
+.pgx-lead .pc-facts{ gap: 10px 22px; margin-top: 14px; }
+.pgx-lead .pc-fact-l{ font-size: 12px; color: var(--text-dim); }
+.pgx-res-go{ display: flex; justify-content: flex-end; }
+.pgx-nextsteps{
+  display: flex; flex-direction: column; gap: 4px; margin-top: 0; padding: 16px; border-radius: var(--r-card);
+  background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--hairline), inset 0 1px 0 var(--edge-hi);
+}
+.pgx-nextsteps .pc-perf-h{ margin: 0 0 4px; font: 700 17px/1.2 var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--text); }
+.pgx-nextsteps .pc-why{ font-size: 14px; }
+
+/* ---------- the next action: one primary button on the screen ---------- */
+.pgx-acts .pgx-secondary.is-start{ width: 100%; min-height: 54px; }
+#pgxPanel-overview .dr-actions{ align-items: center; }
+#pgxPanel-overview .dr-actions .dr-go.pgx-primary{ flex: 1 1 auto; width: auto; min-height: 52px; margin-top: 0; }
+.pgx-hero.is-quiet{ background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--hairline-strong), inset 0 1px 0 var(--edge-hi); }
+
+/* ---------- My plan: what a change reaches ---------- */
+.pgx-scope{ display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--r-control); background: rgba(148,170,205,0.045); box-shadow: inset 0 0 0 1px var(--hairline); }
+.pgx-scope p{ margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--text-dim); }
+.pgx-scope b{ color: var(--text); font-weight: 700; }
+.pgx-inline{ display: inline; min-height: 0; margin: -10px -2px; padding: 10px 2px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.pgx-inline:focus-visible{ outline: 2px solid var(--accent); outline-offset: -6px; border-radius: 6px; }
+.pgx-every-s{ margin: -2px 2px 0; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+#pgxEvery{ scroll-margin-top: 72px; }
+
+/* ---------- the roadmap: every week under its phase ---------- */
+.pgx-map{ gap: 12px; }
+.pgx-road{ display: flex; flex-direction: column; gap: 10px; }
+.pgx-road-g{ display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 6px 10px; }
+.pgx-road-g.is-flat{ grid-template-columns: minmax(0, 1fr); }
+.pgx-road-h{ display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pgx-road-ph{ display: flex; align-items: center; gap: 5px; font: 700 14px/1.2 var(--font-ui); color: #D6CEFF; overflow-wrap: anywhere; }
+.pgx-road-g.is-done .pgx-road-ph{ color: var(--text-dim); }
+.pgx-road-h i{ font-style: normal; font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.pgx-road-ws{ display: flex; flex-wrap: wrap; gap: 6px; }
+.pgx-wc{
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  width: 48px; min-height: 52px; padding: 4px 0; border: 0; border-radius: 12px; cursor: pointer; color: var(--text);
+  background: rgba(148,170,205,0.06); box-shadow: inset 0 0 0 1px var(--hairline); font-variant-numeric: tabular-nums;
+  transition: transform var(--dur-press) var(--ease-out), background var(--dur-feedback) var(--ease-out), box-shadow var(--dur-feedback) var(--ease-out);
+}
+.pgx-wc-n{ font: 700 16px/1 var(--font-ui); }
+.pgx-wc-m{ display: inline-flex; align-items: center; min-height: 12px; font: 600 11px/1 var(--font-ui); color: var(--text-dim); }
+.pgx-wc.is-past .pgx-wc-n{ color: var(--text-dim); }
+.pgx-wc.is-full .pgx-wc-m{ color: var(--c-progress); }
+.pgx-wc.is-current{ box-shadow: inset 0 0 0 1.5px rgba(76,194,255,0.55); }
+.pgx-wc.is-current .pgx-wc-m{ color: var(--accent); }
+.pgx-wc.is-light{ background: repeating-linear-gradient(135deg, rgba(164,147,255,0.16) 0 4px, rgba(164,147,255,0.04) 4px 8px); }
+.pgx-wc.is-changed::after{ content: ''; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
+.pgx-wc.is-sel{ background: rgba(143,124,247,0.30); box-shadow: inset 0 0 0 2px #B9ADFF, 0 6px 16px -8px rgba(143,124,247,0.8); }
+.pgx-wc.is-sel .pgx-wc-n{ color: #FFFFFF; }
+.pgx-wc.is-sel.is-current .pgx-wc-m{ color: #E4DEFF; }
+.pgx-wc:active{ transform: var(--press); }
+.pgx-wc:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- the chosen week: the week editor, on the page ---------- */
+.pgx-dock{ padding: 16px; border-radius: var(--r-card); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--hairline), inset 0 1px 0 var(--edge-hi); scroll-margin-top: 72px; }
+.pgx-dock .wsv-nav{ grid-template-columns: minmax(0, 1fr); }
+.pgx-dock .wsv-step{ display: none; }
+.pgx-dock .wsv-when{ align-items: flex-start; text-align: left; gap: 2px; }
+.pgx-dock .wsv-k{ font: 700 18px/1.2 var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--text); }
+.pgx-dock .wsv-dates{ font-size: 13.5px; font-weight: 500; color: var(--text-dim); }
+.pgx-dock .wsv .sec-head:first-child, .pgx-dock #wsvSchedule{ margin-top: 16px; }
+.pgx-dock .wsv-days{ background: rgba(7,11,18,0.35); }
+.pgx-dock .wsv-secs{ margin-top: 4px; }
+.pgx-week-notice{ position: absolute; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 6; padding: 0 16px; pointer-events: none; }
+.pgx-week-notice .wsv-notice{ max-width: 528px; margin: 0 auto; pointer-events: auto; box-shadow: 0 14px 34px -12px rgba(0,0,0,0.85); animation: d159In var(--dur-feedback) var(--ease-out) both; }
+#myTrainingOverlay .sheet-page{ position: relative; }
+
+/* ---------- Program details: management, for the program on the page ---------- */
+.prog-onpage{ margin: 14px 0 0; padding: 12px 14px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; color: var(--text-dim); background: var(--surface-1); border: 1px solid var(--hairline); }
+
+@media (max-width: 359px){
+  .pgx-road-g{ grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .pgx-road-h{ flex-direction: row; align-items: baseline; gap: 8px; }
+  .pgx-wc{ width: 44px; }
+  .pgx-lead{ padding-left: 14px; padding-right: 14px; }
+  .pgx-dock{ padding: 14px 12px; }
+}
+/* tablets and wider: two columns, using the width instead of stretching a phone column */
+@media (min-width: 760px){
+  #myTrainingOverlay .sheet-page .sheet-scroll > #trpanel-program.pgx-prog{ max-width: min(1040px, calc(100% - 16px)); }
+  #trpanel-program.pgx-prog .pgx-cols{ display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  #trpanel-program.pgx-prog .pgx-col{ display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  #trpanel-program.pgx-prog #programGuideCard, #trpanel-program.pgx-prog #trainingProgramBody{ width: 100%; margin-right: auto; margin-left: auto; max-width: 560px; }
+}
+@media (prefers-reduced-motion: reduce){
+  .pgx-wc{ transition: none; }
+  .pgx-week-notice .wsv-notice{ animation: none; }
+}
+/* ==== D179B PROGRAMS END ==== */
 </style>
 </head>
 <body>
@@ -23651,6 +23782,34 @@ const LOOP_UPDATES = [
       'Your past workouts, records, PRs and XP are unchanged'
     ],
     changes: []
+  },
+  {
+    id: 'v10-102',
+    version: 'LOOP 10.102',
+    title: 'One Place for Your Program',
+    date: '2026-11-28',
+    swVersion: 'loop-v279',
+    summary: 'Your program now has one clear home: see what it is for and where you are at a glance, and change any week right where you plan it.',
+    newFeatures: [
+      'My plan shows the week you choose right on the page: its days, its workouts, Move and drag, and the ways to change them, with Undo',
+      'A roadmap of every week under its phase lets you pick any week to see or change it',
+      'My plan says before you change anything what a change reaches: this week only, or every week'
+    ],
+    improvements: [
+      'The Overview leads with one card for your program: what it is for, where you are, and which phases are done, under way or still ahead',
+      'Edit week on Today and on the Overview, a day you tap, a coaching note and a Results suggestion all open that week in My plan',
+      'One main action on the Overview: when a workout from an earlier day is unfinished, Resume comes first',
+      'Program details is for managing your program: its phases, pausing, finishing or deleting it',
+      'Results says each number once, and a finished program is named once, with its results and what to do next',
+      'On a tablet your program uses two columns'
+    ],
+    bugFixes: [
+      'Before you finish a workout, the review step now says how many exercises are complete and how many are partly done, instead of calling them logged',
+      'On a tablet, a quick double tap on a set’s Done no longer switches the exercise to Bodyweight and clears its weights'
+    ],
+    changes: [
+      'Your programs, schedules, logged workouts, records and XP are unchanged'
+    ]
   }
 ];
 
@@ -38056,7 +38215,7 @@ function renderWeekCard(){
       /* D159 — on a running program, the week can be rearranged without a drag: Edit week opens it with a Move on every
          session still ahead */
       + (weekEditProgram()
-        ? '<span class="wk2-links"><button type="button" class="wk2-plan wk2-edit" onclick="openWeekSheet(null,{schedule:true})">Edit week</button><button type="button" class="wk2-plan" onclick="openTraining(\'myplan\')">Full plan</button></span>'
+        ? '<span class="wk2-links"><button type="button" class="wk2-plan wk2-edit" onclick="openProgramWeek(null,{schedule:true})">Edit week</button><button type="button" class="wk2-plan" onclick="openTraining(\'myplan\')">Full plan</button></span>'
         : '<button type="button" class="wk2-plan" onclick="openTraining(\'myplan\')">Full plan</button>');
   }
 
@@ -38726,7 +38885,20 @@ function deriveWeekSuggestions(view){
 
 /* ---------- the week sheet ---------- */
 let weekSheetState = null;   // { monday, open: dayKey|null, moving: dayKey|null, words: bool }
+/* D179B — the week editor draws into the sheet below, or, docked (weekSheetState.docked), into the Program page's My plan:
+   the same renderer, the same notices and Undo, the same hold and drag, on the page where the program is. */
+function weekSheetBodyEl(){
+  const st = weekSheetState;
+  if(st && st.docked){ const d = document.getElementById('pgxWeekBody'); if(d) return d; }
+  return document.getElementById('weekSheetBody');
+}
+function weekSheetNoticeEl(){
+  const st = weekSheetState;
+  if(st && st.docked){ const d = document.getElementById('pgxWeekNotice'); if(d) return d; }
+  return document.getElementById('wsvNotice');
+}
 function openWeekSheet(monday, opts){
+  try{ pgxUndock(); }catch(e){}   // D179B — the sheet over the page takes the week editor: My plan's copy is emptied (one set of ids)
   const o = opts || {};
   /* D160 — any program's weeks can be opened (an ended one from its map); only the one being trained can change */
   const p = (o.programId && getProgram(o.programId)) || getActiveProgram();
@@ -38794,7 +38966,8 @@ async function weekSheetMoveTo(to){
 }
 let _weekSheetUndo = null;
 function weekSheetNotice(n){
-  const host = document.getElementById('wsvNotice');
+  try{ pgxRefreshMap(); }catch(e){}   // D179B — on My plan the roadmap shows the change at once
+  const host = weekSheetNoticeEl();   // D179B
   if(!host) return;
   _weekSheetUndo = n.snapshot || null;
   host.innerHTML = `<div class="wsv-notice" role="status"><span>${escapeHtml(n.text)}</span>${n.snapshot ? '<button type="button" onclick="weekSheetUndo()">Undo</button>' : ''}</div>`;
@@ -38808,7 +38981,8 @@ async function weekSheetUndo(){
   _weekSheetUndo = null;
   await undoWeekMove();
   renderWeekSheet();
-  const host = document.getElementById('wsvNotice');
+  const host = weekSheetNoticeEl();   // D179B
+  try{ pgxRefreshMap(); }catch(e){}
   if(host){ host.classList.remove('open'); host.innerHTML = ''; }
 }
 async function weekSheetApplyFix(a, b){
@@ -38871,7 +39045,7 @@ function weekRangeText(monday){
 const WEEK_DAY_WORD = { done: 'Done', missed: 'Missed', today: 'Today', planned: 'Planned', rest: 'Rest', paused: 'Paused' };
 function renderWeekSheet(how, focusId){
   const st = weekSheetState;
-  const body = document.getElementById('weekSheetBody');
+  const body = weekSheetBodyEl();   // D179B — the sheet's, or My plan's when docked
   if(!st || !body) return;
   const p = getProgram(st.programId);
   if(!p){ body.innerHTML = ''; return; }
@@ -39061,7 +39235,15 @@ function renderWeekSheet(how, focusId){
 }
 /* "Change every week" is the program's own editor, where recurring changes have always lived. */
 function openProgramSessionEditorFromWeek(){
-  try{ openTraining('myplan'); }catch(e){}   // D167 — the program's sessions, on My plan
+  /* D179B — "Change every week" is Every week, on the same My plan page, just under the week */
+  try{
+    const ov = document.getElementById('myTrainingOverlay');
+    if(!(ov && ov.classList.contains('open') && trainingTab === 'program' && programTab === 'plan')) openTraining('myplan');
+  }catch(e){}
+  setTimeout(() => {
+    const el = document.getElementById('pgxEvery');
+    if(el && el.scrollIntoView){ try{ el.scrollIntoView({ block: 'start', behavior: pgxReducedMotion() ? 'auto' : 'smooth' }); }catch(e){} }
+  }, 30);
 }
 
 /* ---------- one session, this week ---------- */
@@ -39086,6 +39268,7 @@ function closeWeekSession(){
   if(ov) ov.classList.remove('open');
   weekSessionDraft = null;
   renderWeekSheet();
+  try{ pgxRefreshMap(); }catch(e){}   // D179B
 }
 function weekSessionSet(i, field, value){
   const d = weekSessionDraft;
@@ -39387,7 +39570,7 @@ async function commitWeekMissedMove(fromKey, toKey){
    open session's details or on the Move picker is not a hold. One listener set per drawn list. */
 function attachWeekSheetGestures(){
   let list = null;
-  try{ list = document.querySelector('#weekSheetBody .wsv-days'); }catch(e){ list = null; }
+  try{ const b = weekSheetBodyEl(); list = b && b.querySelector ? b.querySelector('.wsv-days') : null; }catch(e){ list = null; }   // D179B — the sheet's list, or My plan's
   if(!list || !list.addEventListener || list.dataset.gestures === 'on') return;
   list.dataset.gestures = 'on';
   list.addEventListener('pointerdown', ev => { const t = ev.target; if(t && t.closest && t.closest('.wsv-day-row')) weekPointerDown(ev); });
@@ -39885,7 +40068,7 @@ function openGuideFor(date){
     const s = weekSheetSections();
     s.coaching = true;
     try{ sessionStorage.setItem('loop_wsvSections', JSON.stringify(s)); }catch(e){}
-    openWeekSheet(civilMonday(date), { section: 'coaching' });
+    openProgramWeek(civilMonday(date), { section: 'coaching' });   // D179B — that week, on My plan
     return;
   }
   const s = guideSessions().sessions.find(x => x.date === date);
@@ -40554,7 +40737,7 @@ function programReviewHtml(p){
     ${r.periods.length > 1 ? `<div class="prv-seg" role="group" aria-label="Review period">${seg}</div>` : ''}
     <div class="prv-body" id="prvBody">
       <div class="prv-cells">${cells}</div>
-      <p class="prv-line">${escapeHtml(r.line)}</p>
+      ${s.due ? '' : `<p class="prv-line">${escapeHtml(r.line)}</p>`}
       ${notes.length ? `<p class="prv-notes">${escapeHtml(notes.join(' · '))}</p>` : ''}
       ${sparse ? `<p class="prv-notes">After ${REVIEW.minLogged} program sessions LOOP can compare your lifts and suggest what to adjust. It does not guess before then.</p>` : ''}
       ${top.length ? `<div class="prv-sugs">${top.map(x => reviewSuggestionHtml(x, editable)).join('')}</div>` : ''}
@@ -40562,7 +40745,7 @@ function programReviewHtml(p){
         <div class="prv-sugs prv-more" id="prvMore"${reviewState.more ? '' : ' hidden'}>${reviewState.more ? rest.map(x => reviewSuggestionHtml(x, editable)).join('') : ''}</div>` : ''}
       ${r.lifts.length ? `<button type="button" class="gd-more" data-fid="rv-lifts" aria-expanded="${liftsOpen ? 'true' : 'false'}" aria-controls="prvLifts" onclick="reviewToggle('lifts')">${liftsOpen ? 'Hide' : 'Show'} lifts (${r.lifts.length})</button>
         <div class="prv-lifts" id="prvLifts"${liftsOpen ? '' : ' hidden'}>${liftsOpen ? r.lifts.map(reviewLiftRowHtml).join('') + `<div class="wsv-fine">${r.period.weeks.length === 1 ? 'Each lift this week against its session before: heavier, or the same load for more reps, is better.' : 'Trending up, Steady and Trending down are estimated strength across this period’s program sessions, the same reading as Progress so far, once a lift has enough sessions. Before then, its first and last session here: heavier, or the same load for more reps, is better.'} Assisted lifts are left out; Stalled and Declining are the trainer’s own reading of the last four sessions.</div>` : ''}</div>` : ''}
-      ${top.length ? `<div class="wsv-fine">Changes apply to one session or one week, from that week’s sheet, with a preview and Undo. To change every week, use the program’s editor.</div>` : ''}
+      ${top.length ? `<div class="wsv-fine">Changes apply to one session or one week, in that week on My plan, with a preview and Undo. To change every week, use Every week on My plan.</div>` : ''}
     </div>
   </section>`;
 }
@@ -40588,9 +40771,9 @@ function reviewOpen(id){
   if(x.go.coaching){
     const s = weekSheetSections(); s.coaching = true;
     try{ sessionStorage.setItem('loop_wsvSections', JSON.stringify(s)); }catch(e){}
-    openWeekSheet(x.go.monday, { section: 'coaching' });
+    openProgramWeek(x.go.monday, { section: 'coaching' });   // D179B — that week, on My plan
   } else {
-    openWeekSheet(x.go.monday);
+    openProgramWeek(x.go.monday, { schedule: true });
     if(x.go.session) setTimeout(() => { try{ openWeekSession(x.go.session); }catch(e){} }, 0);
   }
 }
@@ -40713,6 +40896,7 @@ function switchProgramTab(tab, opts){
   const changed = programTab !== tab;
   programTab = tab;
   pgxApplyTab(changed && !o.instant);
+  try{ if(tab === 'plan') pgxDockWeek(); else { pgxUndock(); if(pgxStale()) renderMyTraining(); } }catch(e){}   // D179B — My plan draws its week; the other tabs let it go, and show any change made there
   if(sc){
     const tabs = document.getElementById('pgxTabs');
     const y = typeof o.top === 'number' ? o.top : (_pgxScroll[tab] || 0);
@@ -40805,8 +40989,15 @@ function pgxPhaseHtml(m, p){
     const cls = m.week === null ? 'is-ahead' : w < m.week ? 'is-past' : w === m.week ? 'is-now' : 'is-ahead';
     segs.push(`<span class="pgx-wk ${cls}${ph && ph.type === 'deload' ? ' is-light' : ''}${ph && ph.from === w && w > 1 ? ' is-start' : ''}" data-ph="${idx % 4}"></span>`);
   }
+  /* D179B — each phase says where it stands in a mark and a word, never by colour alone: a tick for a phase behind the
+     athlete, "Now" for the one under way, "Lighter" for a deload whose name does not already say so */
+  const stOf = x => m.week === null ? 'ahead' : x.to < m.week ? 'done' : x.now ? 'now' : 'ahead';
+  const lightWord = x => x.type === 'deload' && !/deload|light/i.test(String(x.name || ''));
   const names = m.phases.length > 1
-    ? `<ul class="pgx-phs">${m.phases.map((x, i) => `<li class="pgx-ph${x.now ? ' is-now' : ''}" data-ph="${i % 4}"><span>${escapeHtml(x.name)}</span><i>${x.to > x.from ? 'Weeks ' + x.from + '–' + x.to : 'Week ' + x.from}</i></li>`).join('')}</ul>`
+    ? `<ul class="pgx-phs">${m.phases.map((x, i) => {
+        const s = stOf(x);
+        return `<li class="pgx-ph is-${s}${x.type === 'deload' ? ' is-light' : ''}${x.now ? ' is-now' : ''}" data-ph="${i % 4}">${s === 'done' ? `<b class="pgx-ph-ok" aria-hidden="true">${checkIconSvg(9)}</b>` : ''}<span>${escapeHtml(x.name)}</span><i>${x.to > x.from ? 'Weeks ' + x.from + '–' + x.to : 'Week ' + x.from}</i>${s === 'now' ? '<em class="pgx-ph-now">Now</em>' : ''}${lightWord(x) ? '<em class="pgx-ph-lt">Lighter</em>' : ''}</li>`;
+      }).join('')}</ul>`
     : '';
   let next = '';
   if(m.paused){
@@ -40821,8 +41012,9 @@ function pgxPhaseHtml(m, p){
     else if(m.week === m.total) next = 'Final week of the program. It ends ' + blockDateLabel(m.end, true) + '.';
     else next = 'Ends ' + blockDateLabel(m.end, true) + '.';
   }
+  const stWord = { done: 'done', now: 'now', ahead: 'ahead' };
   const spoken = (m.week === null ? m.total + ' weeks' : 'Week ' + m.week + ' of ' + m.total) + (cur ? ', ' + cur.name : '')
-    + (m.phases.length > 1 ? '. ' + m.phases.map(x => x.name + ' weeks ' + x.from + ' to ' + x.to).join('; ') : '');
+    + (m.phases.length > 1 ? '. ' + m.phases.map(x => x.name + ' weeks ' + x.from + ' to ' + x.to + ', ' + stWord[stOf(x)] + (x.type === 'deload' ? ', lighter' : '')).join('; ') : '');
   const resume = m.paused ? `<button type="button" class="tw-cta pgx-primary pgx-resume" onclick="pgxResume()">Resume program</button>` : '';
   return `<section class="pgx-phase${m.paused ? ' is-paused' : ''}" aria-labelledby="pgxPhaseH">
       <div class="pgx-phase-top">
@@ -40884,7 +41076,7 @@ function pgxNextModel(m){
   }
   return { kind: 'none', done, ended: (() => { try{ return programEndedOn(today); }catch(e){ return false; } })() };
 }
-function pgxHeroHtml(n){
+function pgxHeroHtml(n, quiet){
   if(!n) return '';
   const doneLine = n.done ? `<p class="pgx-done"><span class="pgx-done-ic" aria-hidden="true">${checkIconSvg(12)}</span>Done today: <b>${escapeHtml(n.done.title || CAT_LABEL[n.done.category] || 'Workout')}</b><button type="button" class="pgx-link" onclick="openWorkoutSummary('${onclickArg(n.done.id)}')">Summary</button></p>` : '';
   if(n.kind === 'resume'){
@@ -40913,15 +41105,17 @@ function pgxHeroHtml(n){
   const wid = workoutIdentity(n.tpl, n.cat);
   const id = onclickArg(n.tpl.id), cat = onclickArg(n.cat);
   const start = n.kind === 'start';
-  return doneLine + `<section class="pgx-hero" data-fam="${trainFamilyOf(n.cat)}" aria-labelledby="pgxHeroH">
+  /* D179B — while an unfinished workout waits above (its Resume the page's one primary action), Start and Preview step
+     down to secondary: one primary button per screen */
+  return doneLine + `<section class="pgx-hero${quiet ? ' is-quiet' : ''}" data-fam="${trainFamilyOf(n.cat)}" aria-labelledby="pgxHeroH">
       <p class="pgx-k">${escapeHtml(start ? 'Today' : 'Next · ' + n.when)}</p>
       <h3 class="pgx-hero-t" id="pgxHeroH">${workoutIconHtml(wid, 'md')}<span>${escapeHtml(n.tpl.name || CAT_LABEL[n.cat] || 'Workout')}</span></h3>
       ${muscles ? `<p class="pgx-hero-m">${muscles}</p>` : ''}
       ${size ? `<p class="pgx-hero-s">${escapeHtml([CAT_LABEL[n.cat], size].filter(Boolean).join(' · '))}</p>` : ''}
       ${start
-        ? `<div class="pgx-acts"><button type="button" class="tw-cta pgx-primary" onclick="startTemplateLog('${cat}','${id}','${n.date}')">Start workout</button>
+        ? `<div class="pgx-acts"><button type="button" class="${quiet ? 'pgx-secondary is-start' : 'tw-cta pgx-primary'}" onclick="startTemplateLog('${cat}','${id}','${n.date}')">Start workout</button>
            <button type="button" class="pgx-secondary" onclick="openTrainDetail('${cat}','${id}','${n.date}')" aria-label="View workout">View</button></div>`
-        : `<button type="button" class="tw-cta pgx-primary is-preview" onclick="openTrainDetail('${cat}','${id}','${n.date}')">Preview workout</button>`}
+        : `<button type="button" class="${quiet ? 'pgx-secondary' : 'tw-cta pgx-primary is-preview'}" onclick="openTrainDetail('${cat}','${id}','${n.date}')">Preview workout</button>`}
     </section>`;
 }
 
@@ -40933,8 +41127,8 @@ function pgxWeekHtml(m){
   if(!m || m.paused || m.upcoming) return '';
   let tw = null;
   try{ tw = deriveThisWeek(); }catch(e){ return ''; }
-  /* the count is the week sheet's own (deriveWeekView), so this card, the sheet Edit schedule opens and the My plan row say
-     one number for the week */
+  /* the count is the week sheet's own (deriveWeekView), so this card, the week My plan shows and the roadmap say one
+     number for the week */
   let wv = null;
   try{ const ap = getActiveProgram(); wv = ap ? deriveWeekView(ap, civilMonday(localDateStr())) : null; }catch(e){ wv = null; }
   const cells = tw.days.map(d => `
@@ -40947,10 +41141,11 @@ function pgxWeekHtml(m){
   let range = '';
   try{ range = weekRangeText(civilMonday(localDateStr())); }catch(e){ range = ''; }
   const canMove = (() => { try{ return !!weekEditProgram(); }catch(e){ return false; } })();
+  /* D179B — Edit week opens My plan at this week (the week editor on the page); the hold-and-drag here is unchanged */
   return `<section class="pgx-week-card" aria-labelledby="pgxWeekH">
       <div class="pgx-row-h">
         <h3 id="pgxWeekH">This week <span>${escapeHtml((m.week ? "Week " + m.week + " · " : "") + range)}</span></h3>
-        <button type="button" class="pgx-edit" onclick="openWeekSheet(null,{schedule:true})">Edit schedule</button>
+        <button type="button" class="pgx-edit" onclick="openProgramWeek(null,{schedule:true})">Edit week</button>
       </div>
       <p class="pgx-week-sum">${wv && wv.planned ? `<b${wv.done ? '' : ' class="is-zero"'}>${wv.done}</b> of ${wv.planned} done${wv.missed ? ' · ' + wv.missed + ' missed' : ''}${wv.paused ? ' · ' + wv.paused + ' paused' : ''}` : (wv && wv.paused ? 'Paused · nothing due' : 'No sessions planned this week')}</p>
       <div class="wk2 pgx-wk2"><div class="wk-days" id="pgxWeekDays" role="group" aria-label="Days this week">${cells}</div></div>
@@ -40982,11 +41177,12 @@ function pgxWeekDayClick(ev){
 }
 /* A day opens this week's sheet; a session day opens at its session. */
 function pgxOpenDay(key){
-  openWeekSheet(null);
+  /* D179B — a day opens My plan at this week: a session day at its session (its exercises, and the ways to change them
+     for this week), any other day at the week's schedule */
   let v = null;
-  try{ const st = weekSheetState; const p = st ? getProgram(st.programId) : null; v = p ? deriveWeekView(p, st.monday) : null; }catch(e){ v = null; }
+  try{ const p = getActiveProgram(); v = p ? deriveWeekView(p, civilMonday(localDateStr())) : null; }catch(e){ v = null; }
   const d = v ? v.days.find(x => x.key === key) : null;
-  if(d && d.workout){ try{ weekSheetToggle(key); }catch(e){} }
+  openProgramWeek(null, d && d.workout ? { day: key } : { schedule: true });
 }
 /* Where the drag's confirmation shows: inside the Program page while it is open, under Today's week otherwise. */
 function weekToastHost(){
@@ -41105,28 +41301,31 @@ function pgxRoadmapHtml(p){
     if(!g || g.key !== key){ g = { key, phase: phased ? w.phase : null, paused: w.paused && !w.phase, weeks: [] }; groups.push(g); }
     g.weeks.push(w);
   });
-  const pid = onclickArg(p.id);
-  const row = w => {
-    const label = 'Week ' + w.calWeek;
-    const count = w.paused ? 'Paused · nothing due' : w.state === 'upcoming' ? (w.planned ? w.planned + ' session' + (w.planned === 1 ? '' : 's') : 'No sessions') : w.done + ' of ' + w.planned + ' done';
-    const tags = [w.state === 'current' ? '<span class="pgx-tag is-now">This week</span>' : '',
-      w.light ? '<span class="pgx-tag is-light">Lighter</span>' : '',
-      w.changed ? '<span class="pgx-tag is-changed">Changed</span>' : '',
-      w.state === 'past' && w.missed ? `<span class="pgx-tag is-missed">${w.missed} missed</span>` : ''].join('');
-    return `<li><button type="button" class="pgx-rw is-${w.state}${w.paused ? ' is-paused' : ''}" onclick="openWeekSheet('${w.monday}',{programId:'${pid}'})"
-        aria-label="${escapeAttr(label + ', ' + weekRangeText(w.monday) + ', ' + count + (w.state === 'current' ? ', this week' : '') + (w.changed ? ', changed' : '') + '. Opens the week.')}">
-        <span class="pgx-rw-n">${escapeHtml(label)}</span>
-        <span class="pgx-rw-b"><span class="pgx-rw-d">${escapeHtml(weekRangeText(w.monday))}${w.name ? ' · ' + escapeHtml(w.name) : ''}</span><span class="pgx-rw-c">${escapeHtml(count)}</span></span>
-        <span class="pgx-rw-t">${tags}</span>
-        <span class="pgx-rw-go" aria-hidden="true">${chevronRightSvg()}</span>
-      </button></li>`;
+  /* D179B — the roadmap chooses the week My plan shows below it. Each week is a chip under its phase: its number, and in
+     a mark and in words what it holds — a tick when every planned session was done, done of planned when some were
+     missed, Now for this week, a hatch for a lighter week, a dot for a week the athlete changed. */
+  const sel = pgxSelectedMonday(p);
+  const chip = w => {
+    const count = w.paused ? 'Paused, nothing due' : w.state === 'upcoming' ? (w.planned ? w.planned + ' session' + (w.planned === 1 ? '' : 's') + ' planned' : 'No sessions') : w.done + ' of ' + w.planned + ' done';
+    const full = w.state === 'past' && w.planned > 0 && w.done >= w.planned;
+    const mark = w.state === 'current' ? 'Now' : w.paused ? 'Paused' : w.state === 'past' ? (w.planned ? (full ? checkIconSvg(10) : w.done + '/' + w.planned) : '–') : '';
+    const on = w.monday === sel;
+    const said = 'Week ' + w.calWeek + ', ' + weekRangeText(w.monday) + ', ' + count + (w.state === 'past' && w.missed ? ', ' + w.missed + ' missed' : '')
+      + (w.state === 'current' ? ', this week' : '') + (w.light ? ', a lighter week' : '') + (w.changed ? ', changed' : '') + (w.name ? ', ' + w.name : '');
+    return `<button type="button" class="pgx-wc is-${w.state}${w.paused ? ' is-paused' : ''}${full ? ' is-full' : ''}${w.light ? ' is-light' : ''}${w.changed ? ' is-changed' : ''}${on ? ' is-sel' : ''}"
+        data-mon="${w.monday}" aria-pressed="${on ? 'true' : 'false'}" onclick="pgxSelectWeek('${w.monday}')" aria-label="${escapeAttr(said)}">
+        <span class="pgx-wc-n">${w.calWeek}</span><span class="pgx-wc-m" aria-hidden="true">${mark}</span></button>`;
   };
+  const gState = g => g.weeks.every(w => w.state === 'past') ? 'done' : g.weeks.some(w => w.state === 'current') ? 'now' : 'ahead';
   return `<section class="pgx-map" aria-labelledby="pgxMapH">
-      <div class="pgx-row-h"><h3 id="pgxMapH">Your weeks</h3><span class="pgx-row-s">Tap a week to see or change it</span></div>
-      ${groups.map(g => `<div class="pgx-map-g"${g.phase ? ` data-ph="${Math.max(0, written.indexOf(g.phase)) % 4}"` : ''}>
-          ${g.phase ? `<h4 class="pgx-map-ph"><span>${escapeHtml(g.phase.name || phaseTypeLabel(g.phase) || 'Phase')}</span><i>${escapeHtml(g.phase.endWeek > g.phase.startWeek ? 'Weeks ' + g.phase.startWeek + '–' + g.phase.endWeek : 'Week ' + g.phase.startWeek)}</i></h4>
-            ${phasePurposeText(g.phase) ? `<p class="pgx-map-pp">${escapeHtml(phasePurposeText(g.phase))}</p>` : ''}` : ''}
-          <ul class="pgx-map-l">${g.weeks.map(row).join('')}</ul></div>`).join('')}
+      <div class="pgx-row-h"><h3 id="pgxMapH">Your weeks</h3><span class="pgx-row-s">Choose a week to see or change it</span></div>
+      <div class="pgx-road">${groups.map(g => {
+        const s = gState(g);
+        const ph = g.phase;
+        const label = ph ? `<div class="pgx-road-h"><span class="pgx-road-ph">${s === 'done' ? `<b class="pgx-ph-ok" aria-hidden="true">${checkIconSvg(9)}</b>` : ''}${escapeHtml(ph.name || phaseTypeLabel(ph) || 'Phase')}</span><i>${escapeHtml(ph.endWeek > ph.startWeek ? 'Weeks ' + ph.startWeek + '–' + ph.endWeek : 'Week ' + ph.startWeek)}${s === 'now' ? ' · now' : s === 'done' ? ' · done' : ''}</i></div>` : '';
+        return `<div class="pgx-road-g is-${s}${ph ? '' : ' is-flat'}"${ph ? ` data-ph="${Math.max(0, written.indexOf(ph)) % 4}"` : ''} role="group" aria-label="${escapeAttr(ph ? (ph.name || 'Phase') : 'Weeks')}">
+          ${label}<div class="pgx-road-ws">${g.weeks.map(chip).join('')}</div></div>`;
+      }).join('')}</div>
     </section>`;
 }
 /* Program settings and the weekly plan outside it: every action the old Adjust list held, under names that say what
@@ -41175,6 +41374,171 @@ let pbOwnWeek = false;
 function pgxCreateOwn(){
   pbOwnWeek = true;
   openProgramBuilderFlow('create');
+}
+
+/* =========================================================
+   ONE PROGRAM, ONE PLACE TO CHANGE IT  (Phase D179B)
+   ---------------------------------------------------------
+   My plan holds the week. The phase roadmap chooses one, and the week editor (D159–D167: the schedule with its Move and
+   its hold-and-drag, a session customised for one week, reset, copy, name and note, coaching, the notices and Undo)
+   draws it on the page: renderWeekSheet, unchanged, writing into My plan (weekSheetState.docked) instead of a sheet
+   over it. Every way into a week — Today's Edit week, the Overview's week and its days, a coaching line, a Results
+   suggestion — opens My plan at that week. The sheet itself remains for Program details' own weeks. Drawing writes
+   nothing: every change is still D159's one writer, with its rules and its Undo.
+   ========================================================= */
+let pgxWeek = null;          // the Monday My plan shows; null = this week (always inside the program's weeks)
+let _pgxSubjectId = null;    // the program the page is drawn for (renderMyTraining)
+let _pgxPlansSeen = null;    // its week changes as the page last drew them
+/* Week changes made in My plan reach the rest of the page (the Overview, This Week, the Results) the next time it is
+   drawn: on leaving My plan or the page, when something changed. The roadmap above the week follows at once. */
+function pgxPlansPrint(p){ try{ return p ? JSON.stringify(p.weekPlans || null) : null; }catch(e){ return null; } }
+function pgxStale(){
+  let p = null;
+  try{ p = _pgxSubjectId ? getProgram(_pgxSubjectId) : null; }catch(e){ p = null; }
+  return !!p && pgxPlansPrint(p) !== _pgxPlansSeen;
+}
+function pgxRefreshMap(){
+  if(!weekSheetState || !weekSheetState.docked) return;
+  const host = document.getElementById('pgxMapHost');
+  let p = null;
+  try{ p = _pgxSubjectId ? getProgram(_pgxSubjectId) : null; }catch(e){ p = null; }
+  if(host && p) host.innerHTML = pgxRoadmapHtml(p);
+}
+function pgxSelectedMonday(p){
+  if(!p || !p.startDate) return null;
+  let first = null, last = null;
+  try{ first = programWeekMonday(p); }catch(e){ first = null; }
+  try{ last = civilMonday(programEndDate(p)); }catch(e){ last = null; }
+  let m = pgxWeek || civilMonday(localDateStr());
+  if(first && m < first) m = first;
+  if(last && m > last) m = last;
+  return m;
+}
+/* The week's place on the page; its confirmations sit at the foot of the page, outside what a redraw replaces. */
+function pgxDockHtml(){
+  return '<section class="pgx-dock" id="pgxWeek" aria-label="The week you chose"><div id="pgxWeekBody" class="pgx-week-body"></div></section>';
+}
+function pgxNoticeHost(){
+  let h = document.getElementById('pgxWeekNotice');
+  if(h) return h;
+  try{
+    const sheet = document.querySelector('#myTrainingOverlay .sheet-page');
+    if(!sheet || !document.createElement) return null;
+    h = document.createElement('div');
+    h.id = 'pgxWeekNotice';
+    h.className = 'wsv-notice-host pgx-week-notice';
+    if(h.setAttribute) h.setAttribute('aria-live', 'polite');
+    sheet.appendChild(h);
+  }catch(e){ return null; }
+  return h;
+}
+function pgxDockOn(){
+  try{
+    const ov = document.getElementById('myTrainingOverlay');
+    return !!(ov && ov.classList.contains('open')) && trainingTab === 'program' && _pgxMode === 'program' && programTab === 'plan' && !!document.getElementById('pgxWeekBody');
+  }catch(e){ return false; }
+}
+/* Draw My plan's week with the week editor. A week already docked keeps what is open in it (a session, a move under way)
+   through a redraw of the page; another week starts fresh, as the sheet does when it opens. */
+function pgxDockWeek(how){
+  if(weekSheetState && !weekSheetState.docked) return;   // the week sheet is open over the page: it keeps its week
+  if(!pgxDockOn()){ pgxUndock(); return; }
+  let p = null;
+  try{ p = _pgxSubjectId ? getProgram(_pgxSubjectId) : null; }catch(e){ p = null; }
+  if(!p || !p.startDate){ pgxUndock(); return; }
+  const monday = pgxSelectedMonday(p);
+  const st = weekSheetState;
+  const same = !!(st && st.docked && p.id === st.programId && st.monday === monday);
+  if(!same){
+    weekSheetState = { programId: p.id, monday, open: null, moving: null, words: false, docked: true };
+    const ob = document.getElementById('weekSheetBody'); if(ob) ob.innerHTML = '';   // one week editor in the document at a time
+    guideState.open = {}; guideState.all = false; guideState.done = null; guideState.doneWords = null; guideState.doneFrom = null;
+  }
+  pgxNoticeHost();
+  renderWeekSheet(how);
+}
+function pgxUndock(){
+  if(!weekSheetState || !weekSheetState.docked) return;
+  try{ if(_wkDrag && weekStripIsSheet(_wkDrag.strip)) cancelWeekDrag({ immediate: true }); }catch(e){}
+  weekSheetState = null;
+  const body = document.getElementById('pgxWeekBody'); if(body) body.innerHTML = '';
+  const h = document.getElementById('pgxWeekNotice');
+  if(h){ h.classList.remove('open'); h.innerHTML = ''; }
+}
+/* A week chosen on the roadmap: marked there, and drawn below, stepping in. */
+function pgxSelectWeek(monday){
+  pgxWeek = monday;
+  try{
+    document.querySelectorAll('#pgxPanel-plan .pgx-wc').forEach(b => {
+      const on = b.dataset.mon === monday;
+      b.classList.toggle('is-sel', on);
+      if(b.setAttribute) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }catch(e){}
+  const st = weekSheetState;
+  if(st && st.docked && st.monday !== monday){ st.monday = monday; st.open = null; st.moving = null; st.words = false; }
+  pgxDockWeek('step');
+  try{
+    const d = document.getElementById('pgxWeek');
+    const r = d && d.getBoundingClientRect ? d.getBoundingClientRect() : null;
+    if(r && r.top > window.innerHeight - 140) d.scrollIntoView({ block: 'start', behavior: pgxReducedMotion() ? 'auto' : 'smooth' });
+  }catch(e){}
+}
+/* The one way into a week: the Program page's My plan at that week (this week when none is given), then the place asked
+   for — a session's exercises (day), the move picker for a day (move), a section (coaching), or the week's top. With no
+   program on the page, the week sheet as before. */
+function openProgramWeek(monday, opts){
+  const o = opts || {};
+  if(!pgxHasProgram()) return openWeekSheet(monday, o);
+  if(weekSheetState && !weekSheetState.docked){
+    const so = document.getElementById('weekSheetOverlay');
+    if(so) so.classList.remove('open');
+    weekSheetState = null;
+  }
+  pgxWeek = monday || null;
+  if(weekSheetState && weekSheetState.docked) weekSheetState = null;   // a fresh look at the week asked for
+  let open = false;
+  try{ const ov = document.getElementById('myTrainingOverlay'); open = !!(ov && ov.classList.contains('open')) && trainingTab === 'program' && _pgxMode === 'program'; }catch(e){ open = false; }
+  if(open) switchProgramTab('plan', { instant: true });   // it draws the week
+  else openTraining('myplan');
+  pgxApplyWeekFocus(o);
+}
+function pgxApplyWeekFocus(o){
+  const st = weekSheetState;
+  if(!st || !st.docked) return;
+  const into = el => { if(el && el.scrollIntoView){ try{ el.scrollIntoView({ block: 'start' }); }catch(e){} } };
+  if(o.day){ try{ weekSheetToggle(o.day); }catch(e){} return; }
+  if(o.move){ st.moving = o.move; renderWeekSheet(); into(document.getElementById('wsvSchedule')); return; }
+  if(o.section){
+    const s = weekSheetSections(); s[o.section] = true;
+    try{ sessionStorage.setItem('loop_wsvSections', JSON.stringify(s)); }catch(e){}
+    renderWeekSheet();
+    into(document.getElementById('wsvSec-' + o.section));
+    setTimeout(() => { const h = document.getElementById('wsvSec-' + o.section); if(h && h.focus && weekSheetState){ try{ h.focus({ preventScroll: true }); }catch(e){} } }, 60);
+    return;
+  }
+  into(document.getElementById('pgxWeek'));
+}
+/* What a change on My plan reaches, said once before anything is changed: one week, or every week. Only for the program
+   being trained (the one whose weeks can change). */
+function pgxScopeHtml(p){
+  let run = null;
+  try{ run = weekEditProgram(); }catch(e){ run = null; }
+  if(!run || !p || run.id !== p.id) return '';
+  return `<div class="pgx-scope" role="note">
+      <p><b>This week only.</b> Choose a week, then hold a workout and drag it to another day, or tap Move. Open a workout to change it for that week alone.</p>
+      <p><b>Every week.</b> To change a session in every week from now on, use <button type="button" class="pgx-inline" onclick="openProgramSessionEditorFromWeek()">Every week</button> below.</p>
+    </div>`;
+}
+/* A program whose weeks are over: its results first (the completion panel, in the lead card), then the way on. */
+function pgxFinishedNextHtml(id){
+  let prog = null;
+  try{ prog = getProgram(id); }catch(e){ prog = null; }
+  if(!prog) return '';
+  let next = '';
+  try{ next = programNextStepHtml(prog, {}); }catch(e){ next = ''; }
+  return `<div class="pgx-res-go"><button type="button" class="pgx-edit" onclick="switchProgramTab('results',{focus:true})">See all results</button></div>`
+    + (next ? `<section class="pgx-nextsteps pc-actions" aria-label="What’s next">${next}</section>` : '');
 }
 
 /* ---------- ready-made plans: what each one asks of the athlete ---------- */
@@ -63058,7 +63422,9 @@ function myTrainingSessionsHtml(t){
       '<span class="mt-sess-go" aria-hidden="true">' + chevronRightSvg() + '</span>' +
     '</button>';
   }).join('');
-  return '<div class="sec-head">Your sessions<span class="sec-hint">tap to edit</span></div>' +
+  /* D179B — the program's sessions are its every-week plan, and say so */
+  return '<div class="sec-head" id="pgxEvery">Every week<span class="sec-hint">tap a session to change it</span></div>' +
+    '<p class="pgx-every-s">A change here applies to every week from now on. A week you changed yourself keeps its own changes.</p>' +
     '<div class="mt-sessions">' + rows + '</div>' +
     '<button type="button" class="mt-sess-add" onclick="openProgramSessionEditor(null)">' +
       '+ Add a session</button>';
@@ -63137,11 +63503,12 @@ function openTraining(tab){
   renderTraining();
   try{ const sc = document.querySelector('#myTrainingOverlay .sheet-scroll'); if(sc) sc.scrollTop = 0; }catch(e){}
   document.getElementById('myTrainingOverlay').classList.add('open');
+  try{ pgxDockWeek(); }catch(e){}   // D179B — My plan's week, drawn once the page is open
 }
 /* Every existing caller — Settings, the Progress program card, Today's
    finished-program row — asked for the program view and still gets it. */
 function openMyTraining(){ openTraining('program'); }
-function closeMyTraining(){ document.getElementById('myTrainingOverlay').classList.remove('open'); }
+function closeMyTraining(){ document.getElementById('myTrainingOverlay').classList.remove('open'); pgxWeek = null; try{ pgxUndock(); if(pgxStale()) renderAll(); }catch(e){} }
 
 function applyTrainingTabs(){
   document.querySelectorAll('#trSeg .seg-btn').forEach(b =>
@@ -63446,7 +63813,7 @@ function renderMyTraining(){
   const el = document.getElementById('myTrainingBody');
   if(!el) return;
   /* D164 — the strip a gesture holds is about to be replaced: end it first (as renderWeekCard does for Today's) */
-  try{ if(_wkDrag && _wkDrag.strip && _wkDrag.strip.id === 'pgxWeekDays') cancelWeekDrag({ immediate: true }); }catch(e){}
+  try{ if(_wkDrag && _wkDrag.strip && (_wkDrag.strip.id === 'pgxWeekDays' || (weekSheetState && weekSheetState.docked && weekStripIsSheet(_wkDrag.strip)))) cancelWeekDrag({ immediate: true }); }catch(e){}   // D179B — and My plan's week
   const t = myTrainingState();
   const todayK = todayKey();
   const doneToday = workoutLog.some(l => l.date === localDateStr());
@@ -63492,6 +63859,8 @@ function renderMyTraining(){
 
   let subject = null;
   try{ subject = finishedId ? getProgram(finishedId) : getActiveProgram(); }catch(e){ subject = null; }
+  _pgxSubjectId = subject ? subject.id : null;   // D179B — the program My plan's week belongs to
+  _pgxPlansSeen = pgxPlansPrint(subject);
   const panel = (id, html) => `<div class="pgx-panel" id="pgxPanel-${id}" role="tabpanel" aria-labelledby="pgxTab-${id}" tabindex="-1">${html}</div>`;
 
   /* ---- no program to show: the start screen, then the weekly plan the athlete trains without one ---- */
@@ -63529,29 +63898,43 @@ function renderMyTraining(){
     const life = journey.paused ? 'paused' : journey.upcoming ? 'upcoming' : 'active';
     const next = pgxNextModel(journey);
     const stale = (() => { try{ return activeDraftInfo && activeDraftInfo.stale ? draftRecoveryHtml(activeDraftInfo).split('drTitle').join('pgxDrTitle') : '';   /* Today draws the same card: its own ids */ }catch(e){ return ''; } })();
-    overview = pgxIdentityHtml(subject, life, journey.days, journey.start)
-      + pgxPhaseHtml(journey, subject)
-      + stale
-      + pgxHeroHtml(next)
+    /* D179B — one lead card (the program, what it is for, where the athlete is: identity and phase together), the one
+       next action, then the week. Two columns from tablet width; on a phone the columns' boxes vanish (display contents). */
+    overview = '<div class="pgx-cols"><div class="pgx-col pgx-col-a">'
+      + `<section class="pgx-lead pgx-life-${life}" aria-labelledby="pgxName">` + pgxIdentityHtml(subject, life, journey.days, journey.start)
+      + pgxPhaseHtml(journey, subject) + '</section>'
+      + stale.split('class="dr-go"').join('class="dr-go tw-cta pgx-primary"')   // its Resume is the page's one primary action
+      + pgxHeroHtml(next, !!stale)
+      + '</div><div class="pgx-col pgx-col-b">'
       + pgxWeekHtml(journey)
       + pgxAttentionHtml(subject)
       + pgxResultsPreviewHtml(subject, journey)
-      + myTrainingDraftHtml();
+      + myTrainingDraftHtml()
+      + '</div></div>';
   } else {
     const life = deriveProgramLifecycle(subject, localDateStr());
     let days = 0;
     try{ const plan = programPlanOn(subject, programEndDate(subject)) || {}; days = PROGRAM_DAY_KEYS.filter(k => plan[k] && plan[k].type === 'workout').length; }catch(e){ days = 0; }
-    overview = pgxIdentityHtml(subject, life === 'completed' ? 'completed' : 'ended', days, null)
-      + `<div class="sec-head">Last program</div>
-       ${programCompletionHtml(finishedSum, { programId: finishedId })}`
-      + myTrainingDraftHtml();
+    /* D179B — the program once, with its results in the lead card, then the way on */
+    const fl = life === 'completed' ? 'completed' : 'ended';
+    overview = '<div class="pgx-cols"><div class="pgx-col pgx-col-a">'
+      + `<section class="pgx-lead pgx-life-${fl}" aria-labelledby="pgxName">` + pgxIdentityHtml(subject, fl, days, null)
+      + programCompletionHtml(finishedSum, { programId: finishedId, actions: false }) + '</section>'
+      + '</div><div class="pgx-col pgx-col-b">'
+      + pgxFinishedNextHtml(finishedId)
+      + myTrainingDraftHtml()
+      + '</div></div>';
   }
 
   /* ---- My plan: every week, the sessions, and the settings ---- */
-  const plan = (subject ? pgxRoadmapHtml(subject) : '')
+  /* D179B — what a change reaches, the roadmap, the chosen week itself (the week editor, docked), then every week */
+  const plan = '<div class="pgx-cols"><div class="pgx-col pgx-col-a">'
+    + (subject ? pgxScopeHtml(subject) + '<div id="pgxMapHost">' + pgxRoadmapHtml(subject) + '</div>' + pgxDockHtml() : '')
+    + '</div><div class="pgx-col pgx-col-b">'
     + (t.hasProgram && !finishedSum ? myTrainingSessionsHtml(t) : '')
     + pgxSettingsHtml(t, subject)
-    + `<p class="mt-note">Changing your training only affects what comes next. Everything you have already logged stays exactly as it is.</p>`;
+    + `<p class="mt-note">Changing your training only affects what comes next. Everything you have already logged stays exactly as it is.</p>`
+    + '</div></div>';
 
   /* ---- Results: the review (D163), progress so far, volume, earlier programs ---- */
   const results = (subject ? programReviewHtml(subject) : '')
@@ -63571,6 +63954,7 @@ function renderMyTraining(){
   el.innerHTML = pgxTabsHtml() + panel('overview', overview) + panel('plan', plan) + panel('results', results);
   pgxApplyTab(false);
   attachProgramWeekGestures();
+  try{ pgxDockWeek(); }catch(e){}   // D179B — My plan's week, drawn by the week editor itself
 }
 
 /* Three numbers, from state My Training already computes: where you are in
@@ -64041,8 +64425,11 @@ function renderProgramDetail(){
   const el = document.getElementById('programDetailBody');
   const p = getProgram(detailProgramId);
   if(!el || !p) return;
-  const prog = getProgramProgress(p);
-  const missed = getMissedProgramDays(p, 3);
+  /* D179B — for the program on the Program page, these are its management (phases, pause, resume, complete, delete); its
+     week, counts, missed sessions and schedule are on the page itself, so they are not repeated here */
+  const onPage = (() => { try{ const ap = getActiveProgram(); return !!ap && ap.id === p.id && ap.status !== 'completed'; }catch(e){ return false; } })();
+  const prog = onPage ? null : getProgramProgress(p);
+  const missed = onPage ? [] : getMissedProgramDays(p, 3);
   const status = programStatusLabel(p);
 
   const scheduleRows = PROGRAM_DAY_KEYS.map(day => {
@@ -64077,9 +64464,9 @@ function renderProgramDetail(){
         ${missed.map(m => `<div class="prog-missed-row">${escapeHtml(formatDateShort(m.date))} · ${escapeHtml(m.name || CAT_LABEL[m.category] || 'Workout')}</div>`).join('')}
         <div class="prog-missed-note">Nothing was rescheduled — it is up to you what to do with these.</div>
       </div>` : ''}
-    <div class="section-label" style="margin-top:20px">Weekly schedule</div>
+    ${onPage ? `<p class="prog-onpage">Its weeks, schedule and results are on the Program page. Here you manage the program: its phases, pausing, finishing or deleting it.</p>` : `<div class="section-label" style="margin-top:20px">Weekly schedule</div>
     <div class="prog-days">${scheduleRows}</div>
-    ${currentPhaseSummaryHtml(p)}
+    ${currentPhaseSummaryHtml(p)}`}
     <div class="section-label" style="margin-top:20px">Phases</div>
     <div class="prog-phases">${programPhasesHtml(p)}</div>
     <button class="phase-add-btn" onclick="doAddPhase()">+ Add phase</button>
@@ -67701,9 +68088,13 @@ function renderWorkoutStep(opts){
 }
 
 function workoutStepSummaryLine(rows){
+  /* D179B — "logged" read as "saved", directly above the line that says what is saved (D179A): this counts exercises with
+     every set done, so it says "complete", and says the ones with some sets done as partly done */
   const done = rows.filter(exerciseRowComplete).length;
   const skipped = rows.filter(exerciseRowSkipped).length;
-  let out = done + ' of ' + rows.length + ' exercises logged';
+  const partly = rows.filter(r => !exerciseRowComplete(r) && !exerciseRowSkipped(r) && !!(r && r.querySelector && r.querySelector('.set-row.completed'))).length;
+  let out = done + ' of ' + rows.length + ' exercise' + (rows.length === 1 ? '' : 's') + ' complete';
+  if(partly) out += ' · ' + partly + ' partly done';
   if(skipped) out += ' · ' + skipped + ' skipped';
   return out + '.';
 }
@@ -69033,6 +69424,24 @@ if(typeof window !== 'undefined' && window.addEventListener){
     const t = e.target;
     const btn = t && t.closest ? t.closest('#logOverlay.stepper-on .ws-current .set-complete-btn') : null;
     if(!btn || !d179RecentTickNear(btn.closest('.set-row'))) return;
+    e.stopPropagation(); e.preventDefault();
+  }, true);
+}
+/* D179B (E128) — A DOUBLE TAP ON DONE COULD TURN THE EXERCISE INTO BODYWEIGHT. On a tablet (768 wide) the card settles after
+   the first press so that the exercise's Bodyweight switch, not the next set's Done, lies under the finger; the second press
+   of the same double tap ticked it, and toggleBW cleared every load of the exercise, done sets too (150 lb saved as BW, its
+   record lost). E126's guard covered only the ticks. Now a press on the Bodyweight switch of an exercise within 450 ms of
+   one of its sets being completed is let go too (its own capture listener, before the label reaches the checkbox). */
+function d179bRecentTickIn(exRow, now){
+  if(!exRow || !exRow.querySelectorAll || !D177_DONE_AT) return false;
+  const t = now == null ? Date.now() : now;
+  return [...exRow.querySelectorAll('.set-row.completed')].some(r => D177_DONE_AT.get(r) && t - D177_DONE_AT.get(r) < 450);
+}
+if(typeof window !== 'undefined' && window.addEventListener){
+  window.addEventListener('click', e => {
+    const t = e.target;
+    const sw = t && t.closest ? t.closest('#logOverlay.stepper-on .ws-current .bw-toggle') : null;
+    if(!sw || !d179bRecentTickIn(sw.closest('.ex-log-row'))) return;
     e.stopPropagation(); e.preventDefault();
   }, true);
 }
