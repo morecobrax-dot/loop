@@ -3,11 +3,11 @@
   "appId": "loop",
   "version": "10.104",
   "phase": null,
-  "status": "release_ready",
+  "status": "stable",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.104 release (loop-v281): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
+  "nextAction": "LOOP 10.104 is live (loop-v281, released 2026-11-29). Next: D181 — Program State Synchronization & Continuity.",
   "blocker": null,
-  "updatedAt": "2026-11-29T21:37:33Z"
+  "updatedAt": "2026-11-30T01:37:06Z"
 }
