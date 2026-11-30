@@ -23862,6 +23862,23 @@ const LOOP_UPDATES = [
     changes: [
       'Your programs, schedules, logged workouts, records and XP are unchanged'
     ]
+  },
+  {
+    id: 'v10-104',
+    version: 'LOOP 10.104',
+    title: 'Steadier Taps',
+    date: '2026-11-29',
+    swVersion: 'loop-v281',
+    summary: 'A quick double tap that opens an editor or a list no longer closes it again.',
+    newFeatures: [],
+    improvements: [],
+    bugFixes: [
+      'A quick double tap on Edit, Edit workout, Full workout or Add exercises no longer closes what it just opened',
+      'Closing a workout’s summary after cancelling an edit no longer leaves a stray page lock behind'
+    ],
+    changes: [
+      'Your programs, schedules, logged workouts, records and XP are unchanged'
+    ]
   }
 ];
 
@@ -31626,12 +31643,55 @@ function syncBackgroundScrollLock(){
   if(open > 0 && _lockDepth === 0){ lockBackgroundScroll(); }
   else if(open === 0 && _lockDepth > 0){ _lockDepth = 1; unlockBackgroundScroll(); }
   else if(open > 0){ _lockDepth = open; }   // nested layers keep the count honest
+  /* D180.5 — page-locked (overflow: hidden on the body) is set by hand by seven openers, and only some of their closers
+     take it off: the summary's Done never did, so a workout's summary → Edit → Cancel → Done left it on with nothing
+     open (E130). Whatever set it, it goes with the last open sheet. */
+  if(open === 0 && document.body && document.body.classList.contains('page-locked')) document.body.classList.remove('page-locked');
 }
 
 /* Which sheets are open, in the order they opened. The last entry is the one
    on top, and the only one Escape or Tab should act on. */
 let _openSheetStack = [];
 const _sheetOpeners = new Map();
+/* D180.5 — A DOUBLE TAP THAT OPENS A SHEET PRESSES IT TOO. The first press opens a sheet; the second press of the same
+   double tap lands on whatever the new sheet put under the finger. On a calendar day's Full workout, Edit opened the
+   workout editor and the second press hit the editor's Cancel in the same place: the editor flashed and closed (reproduced
+   every time in the browser rig, 9 of 9). E126, E128 and D179A each let go of one such press; this is the rule once, for
+   every sheet, and only for a double tap: a sheet opened by a real press (a trusted click, from a finger, a mouse or a key)
+   remembers that press, and a second real press on a control inside it, within 450 ms of the first and where the first
+   landed (48 px, a double tap's slop), is let go. A sheet opened by script, a press anywhere else, a script click and any
+   press after 450 ms are not touched: the sheet is the athlete's as before. The time comes from the page's monotonic clock,
+   as D168's hold does. */
+const SHEET_PRESS_HOLD_MS = 450;
+const SHEET_PRESS_SLOP_PX = 48;
+const _sheetOpenedAt = new Map();   // sheet id → the press that opened it: { t, x, y }
+let _lastPress = null;              // the last real press that was not let go: { t, x, y }
+function sheetClock(){
+  try{ if(typeof performance !== 'undefined' && performance && typeof performance.now === 'function') return performance.now(); }catch(e){}
+  return Date.now();
+}
+/* the press a sheet opening now answers: the last real press, if it came within the window */
+function sheetOpeningPress(now){
+  const p = _lastPress;
+  return p && (now == null ? sheetClock() : now) - p.t < SHEET_PRESS_HOLD_MS ? p : null;
+}
+/* true when the press was let go */
+function sheetPressGuard(e, now){
+  if(!e || e.isTrusted !== true) return false;
+  const n = now == null ? sheetClock() : now;
+  const x = Number(e.clientX) || 0, y = Number(e.clientY) || 0;
+  const t = e.target;
+  const ov = t && t.closest ? t.closest('.overlay.open') : null;
+  const at = ov && ov.id ? _sheetOpenedAt.get(ov.id) : null;
+  if(at && n - at.t < SHEET_PRESS_HOLD_MS && Math.abs(x - at.x) <= SHEET_PRESS_SLOP_PX && Math.abs(y - at.y) <= SHEET_PRESS_SLOP_PX
+     && t.closest('button, a[href], [onclick], label, select, summary')){
+    e.stopPropagation(); e.preventDefault();
+    return true;
+  }
+  _lastPress = { t: n, x: x, y: y };
+  return false;
+}
+if(typeof window !== 'undefined' && window.addEventListener) window.addEventListener('click', e => { sheetPressGuard(e); }, true);
 
 function sheetFocusables(root){
   return [...root.querySelectorAll(
@@ -31716,12 +31776,14 @@ function syncSheetAccessibility(){
     ov.setAttribute('role', 'dialog');
     ov.setAttribute('aria-modal', 'true');
     _openSheetStack.push(id);
+    { const op = sheetOpeningPress(); if(op) _sheetOpenedAt.set(id, op); }   // D180.5 — the press that opened it, if one did
     focusIntoSheet(ov);
   });
 
   _openSheetStack.slice().forEach(id => {
     if(openNow.indexOf(id) !== -1) return;
     _openSheetStack = _openSheetStack.filter(x => x !== id);
+    _sheetOpenedAt.delete(id);   // D180.5
     const ov = document.getElementById(id);
     if(ov) ov.removeAttribute('aria-modal');
     const opener = _sheetOpeners.get(id);

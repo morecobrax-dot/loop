@@ -21990,3 +21990,44 @@ journey and the roadmap's model, fulfilment, the save (D179A), Session Score, XP
 periodization, pause and resume, completion, D42, Friends, backups and every storage key. The E128 guard and D177's double-tap
 protections are unchanged (rig180: a double tap never reaches Bodyweight; a deliberate tap after the window does).
 Contract 305 holds it; Contract 304 runs with 10.102's Program page and week writers put back.
+
+## §227 — INTERACTION RELIABILITY: A SHEET JUST OPENED, AND THE PAGE LOCK (D180.5 · LOOP 10.104 · loop-v281)
+
+**What was looked at.** The reported defect — scrolling that stops responding after opening Edit workout from the monthly
+calendar — and the paths around it: the Log calendar's day → Full workout → Edit and → Summary → Full workout → Edit, the
+planned-workout editor (Train → View → Edit workout, Add exercises), the workout itself (scrolling, ticking, Swap, Add
+exercises, set fields with the keyboard, the rest card), and My plan's hold-to-move interrupted by background, rotation or a
+cancelled touch. A seeded stress rig drives each with real touch (phones, tablets) or mouse and wheel (desktop) — drags,
+flicks, slow drags, reversals, the keyboard, background and resume, rotation, Reduce Motion — and proves after every step
+that the scroller under the finger moves where it has room, that nothing invisible lies over it, and that no lock is left
+once every sheet is closed.
+
+**E129 — a sheet just opened lets go of the double tap that opened it.** The first press of a double tap opens a sheet;
+the second lands on what the new sheet put under the finger (on a phone, a calendar day's Edit sits where the editor's
+Cancel appears). One window capture listener (`sheetPressGuard`) notes every real press (a trusted click: where, and when on
+the page's monotonic clock, `sheetClock`); the sheet observer (D33, `syncSheetAccessibility`) gives a sheet that opens the
+press that opened it, if one came within the window (`sheetOpeningPress`, `_sheetOpenedAt`). A second real press on a
+control inside that sheet, within 450 ms of the first (`SHEET_PRESS_HOLD_MS`, the window E126, E128 and D179A use) and
+within 48 px of where it landed (`SHEET_PRESS_SLOP_PX`, a double tap's slop), is let go. Only the double tap: a sheet opened
+by script remembers no press, and a press elsewhere in a sheet, a script click and any press after the window are untouched
+(first written for any press in a new sheet, the guard held rig178's deliberate tap on a summary opened by script; it was
+narrowed before release). The workout's own guards are unchanged.
+
+**E130 — the page lock goes with the last sheet.** `body.page-locked` is set by hand by seven openers; the summary's Done never
+took it off. The one lock (`syncBackgroundScrollLock`, D12), run on every open and close, now also takes `page-locked` off
+when no sheet is open, whatever set it.
+
+**Investigated, not attributable to LOOP.** In headless Edge, the workout editor reopened from the calendar stopped
+answering touch after a drag or two (every time from the second opening; also after an emulated rotation in the workout
+itself). A Chromium trace shows the compositor's scroll hit test handing the gesture to the locked root viewport while the
+page's own hit test, the DOM, every style, the locks and the listeners were identical to a working moment; script could
+still scroll it, frames kept painting, removing the sheet's animation, lock, touch-action, overscroll rule or the scrim
+changed nothing, and even a freshly cloned scroller stayed stuck — only re-applying the same viewport cleared it. The same
+sequences in headed Edge never stuck (0 of 48 drags, the seeded replay 65 of 65), so it is the headless compositor's input
+routing, not LOOP state, and nothing in LOOP was changed for it. A tap during a fling only stops the fling (native behaviour).
+The reported freeze itself did not reproduce in a real (headed) browser; whether an iOS-only cause remains is not something
+a simulated browser can settle.
+
+**Unchanged.** Every sheet's own open and close, the scroll lock's depth and offset, the workout and its guards (D177, E126,
+E128, D179A), D167/D168's held height, the week drag, saving, records, XP, the Session Score, the program engines, D180's
+program ownership, backups and every storage key; no stylesheet change. Contract 306 holds it.

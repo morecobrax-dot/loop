@@ -3425,6 +3425,30 @@ set ticks. Fixed in D179B: a press on an exercise's Bodyweight switch within 450
 Proof: rig178 U1 fails on 10.101 at 768×1024 and passes on 10.102; Contract 304 E4. Workouts already saved are not changed
 (a stored BW set cannot be told from a deliberate one).
 
+## E129 — A double tap that opened a sheet also pressed it, closing what it had just opened · P3 · CLOSED (10.104)
+
+Found by D180.5's stress rig (seeded random sequences over the Edit workout paths) and reproduced every time on 10.103 in a
+real browser (rig1805, real touch, two presses ~110 ms apart on one spot): the first press opens a sheet and the second
+lands on whatever the new sheet put under the finger. On a phone a calendar day's Full workout → **Edit** sits exactly
+where the workout editor's **Cancel** appears (320×568 and 390×844 measured), so the editor flashed open and closed; the
+same on a summary's **Full workout** (the workout's details closed), on Train's **Edit workout** (the planned-workout
+editor closed), and on **Add exercises**. E126, E128 and D179A had each let go of one such press in the workout itself.
+Fixed in D180.5 once for every sheet: a sheet opened by a real press remembers that press (the sheet observer, D33), and
+a second real press on a control inside it within 450 ms and 48 px of the first — the double tap — is let go
+(`sheetPressGuard`, one window capture listener, the page's monotonic clock). A sheet opened by script, a press elsewhere,
+a script click and any press after the window are untouched; a deliberate Cancel or Back after the window works at once,
+and a deliberate tap on a script-opened summary works at once (rig1805, 7 sizes). Contract 306 C.
+
+## E130 — Closing a workout's summary after cancelling an edit left the page lock on · P5 · CLOSED (10.104)
+
+Found by D180.5's lock audit and reproduced on 10.103 (rig1805 section 2, Contract 306 B1): seven sheets set
+`body.page-locked` (overflow: hidden) by hand, and only some of their closers take it off. Finishing a workout → its
+summary → **Edit** → **Cancel** brought the summary back with the lock still on (correct while it is open), and the
+summary's **Done** (`closeSummary`) never took it off, so the page kept `page-locked` with nothing open. In Chromium (and by the CSS overflow rules, WebKit) the
+page still scrolled, because the document scrolls on `html` (`overflow-x: hidden` there), so no frozen page was observed; it
+was stray state on the Edit path. Fixed in D180.5 in the one lock (`syncBackgroundScrollLock`, D12): whatever set it,
+`page-locked` goes with the last open sheet. Nothing else about the lock changed.
+
 ## Not findings — checked and clean
 
 Recorded so a later pass does not re-litigate them.
