@@ -2612,6 +2612,8 @@ Found by D147's reproduction, on 10.69 and unchanged by it.
 paused programs (D90). It needs a decision on what a paused program's days are for the forward-looking readers: the
 weekly plan, or nothing.
 
+**D181 note (2026-12-01):** fixed since D170 (E98): the banner no longer asks about a day inside a pause (`checkMissedWorkout` returns nothing for it; measured by D181 on 10.104 and 10.105). The heading above is kept as it was recorded.
+
 ## E74 — A program set to start on a later date already schedules its sessions before its start · P3 · PROVEN · **CLOSED in D160 (LOOP 10.82)**
 
 Found by D147's reproduction, on 10.69 and unchanged by it.
@@ -3448,6 +3450,58 @@ summary's **Done** (`closeSummary`) never took it off, so the page kept `page-lo
 page still scrolled, because the document scrolls on `html` (`overflow-x: hidden` there), so no frozen page was observed; it
 was stray state on the Edit path. Fixed in D180.5 in the one lock (`syncBackgroundScrollLock`, D12): whatever set it,
 `page-locked` goes with the last open sheet. Nothing else about the lock changed.
+
+## E131 — A second window of LOOP wrote its stale programs over the newer ones · P2 · PROVEN · CLOSED (10.105)
+
+Found by D181's two-window probe on 10.104 (two tabs of one profile, real Edge). The programs are held in memory and written
+back whole; neither window read the other's writes. With My plan open in window 1 and a change made in window 2, window 1 kept
+showing the old state, and its next week move wrote its old copy over window 2's:
+- window 2 paused A → window 1's move: A active again, its pause record (`pauses`) gone;
+- window 2 finished A → A active and the active program again;
+- window 2 deleted A → A back; window 2 made B active → A active again.
+Fixed in D181 (§228): the stored programs are the authority; a window takes another's writes (storage event, return to view)
+and redraws, and a change made on programs no longer stored is refused with words, in `commitProgramChange` and `weekCommit`.
+Contract 307 B; rig181 X.
+
+## E132 — Program details and a week sheet left open kept yesterday · P4 · PROVEN · CLOSED (10.105)
+
+On 10.104, a new day (D93's `noticeNewDay`) redrew every tab and an open Program page but not Program details or a week sheet
+open over it: the week sheet still marked the day just past as Today (1 missed instead of 2), Program details' missed list
+stopped a day early. They are redrawn at a new day now, and say so when their program was deleted in another window. Contract
+307 C1–C3; rig181 N.
+
+## E133 — A week chosen in one program's My plan opened in another's · P4 · PROVEN · CLOSED (10.105)
+
+On 10.104, choosing A's Week 7 and then making B active left My plan on B's Week 5 of 6 (the same dates), marked as chosen. A
+chosen week is now remembered with its program; B opens at this week. Contract 307 C4; rig181 M11.
+
+## E134 — Mark complete and Delete program reported a refused save as done · P4 · PROVEN · CLOSED (10.105)
+
+On 10.104 with the store refusing the write: Mark complete showed "Program complete — Strength Block A · 8 weeks · 0 workouts"
+over a program still active; Delete program closed Program details as though deleted, the program still there. Both now say
+they did not save and leave the program as it is. Contract 307 C6.
+
+## E135 — A paused week's planned time counted its paused sessions · P5 · PROVEN · CLOSED (10.105)
+
+On 10.104 the week editor read "0 of 1 done · 3 paused · ~3 h 10 min planned" — four sessions' time beside one session owed.
+`deriveWeekView` now counts only sessions still planned (~55 min); an unpaused week is unchanged. Contract 307 C5.
+
+## E136 — The other stores are still written whole from each window's memory · P2 · PROVEN · OPEN
+
+D181 made the programs one store in every window (E131). The other stores keep 10.104's behaviour: each window holds its own
+copy and writes it back whole, so with LOOP open in two windows a workout saved in one can be overwritten by a workout saved
+in the other (`persistLog` writes the whole `workoutLog`), and the same holds for the weekly plan, objectives, notes, the
+active-workout draft, cardio and the profile. Not changed in D181: the workout save paths are protected (D179A) and the fix
+for them is a merge, not a refusal. Recommended for D182 (see the D181 report). Not reachable on the installed iPhone app,
+which runs one window.
+
+## E137 — My plan's list of programs kept marking the previous program CURRENT · P4 · PROVEN · CLOSED (10.105)
+
+Found by D181's rig on 10.104: on My plan, opening another program's Program details, pressing Make active (or pausing or
+finishing the current one) and coming back left the list of the athlete's programs marking the old program CURRENT, beside a
+page drawn for the new one. The redraw an open Program page gets with every screen (D164, `paintPlanChip`) drew the page but
+not the list (`renderTrainingProgramTab` draws the list, then the page); it now draws both. Contract 307 C9; rig181 (every
+step on My plan checks the list).
 
 ## Not findings — checked and clean
 

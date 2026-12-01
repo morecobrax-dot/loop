@@ -18248,6 +18248,17 @@ const LOOPStore = (function(){
       }catch(e){ return null; }
     },
 
+    /* D181 — what is stored under a key at this moment, read without waiting where the backend allows it (localStorage,
+       memory), so a window can tell whether another window has written since it last read. undefined = it cannot be
+       known without waiting (the artifact store): the caller then assumes nothing changed, as before. */
+    peek(key){
+      try{
+        if(backend === 'local'){ const v = window.localStorage.getItem(PREFIX + key); return v === null ? null : v; }
+        if(backend === 'memory') return mem[key] === undefined ? null : mem[key];
+      }catch(e){}
+      return undefined;
+    },
+
     /* Returns true only if the write genuinely landed — callers rely on this to
        avoid telling the user something was saved when it wasn't. */
     async set(key, value){
@@ -23875,6 +23886,29 @@ const LOOP_UPDATES = [
     bugFixes: [
       'A quick double tap on Edit, Edit workout, Full workout or Add exercises no longer closes what it just opened',
       'Closing a workout’s summary after cancelling an edit no longer leaves a stray page lock behind'
+    ],
+    changes: [
+      'Your programs, schedules, logged workouts, records and XP are unchanged'
+    ]
+  },
+  {
+    id: 'v10-105',
+    version: 'LOOP 10.105',
+    title: 'One Program Everywhere',
+    date: '2026-12-01',
+    swVersion: 'loop-v282',
+    summary: 'Every screen shows your program as it is now, even when it changes while another screen or window is open.',
+    newFeatures: [],
+    improvements: [
+      'My plan names the program whose week it shows'
+    ],
+    bugFixes: [
+      'With LOOP open in two windows, a change in one no longer undoes a pause, a switch or a deleted program made in the other: the other window shows it, and a change made there before it updated is not saved',
+      'Program details and a week left open past midnight now show the new day',
+      'A week chosen in one program’s My plan no longer opens in another program’s',
+      'My plan’s list of programs marks the current one straight after you switch, pause or finish a program',
+      'Mark complete and Delete program now say when they did not save, instead of reporting it done',
+      'A paused week’s planned time now counts only the sessions still due'
     ],
     changes: [
       'Your programs, schedules, logged workouts, records and XP are unchanged'
@@ -38575,7 +38609,8 @@ const WEEK_BLOCK_WORDS = {
   outside:  'That day is outside your program.',
   claims:   'That would change which day an earlier workout counts for.',
   save:     "That didn't save, so nothing changed. Try again.",
-  gone:     'This program is no longer on this device, so nothing was saved.'   // D180 (E127)
+  gone:     'This program is no longer on this device, so nothing was saved.',   // D180 (E127)
+  elsewhere: 'Your program was changed in another LOOP window, so nothing was saved. This now shows it as it is.'   // D181 (E131)
 };
 /* Why these dates cannot change this week now, or null. */
 function weekChangeBlocker(p, dates){
@@ -38608,6 +38643,8 @@ function weekTidy(q, monday){
 /* The one write path: change a copy, prove D43 still pairs every logged workout with the same date, then commit. */
 async function weekCommit(monday, change, opts){
   const o = opts || {};
+  /* D181 (E131) — a week drawn from programs another window has since changed is not changed: they are taken and shown */
+  if(programsChangedElsewhere() && adoptStoredPrograms()){ programsRedrawSoon(); return { ok:false, reason:'elsewhere' }; }
   /* D180 (E127) — the program that owns the change, by id (weekOwnerProgram): never whichever program is active when the
      save lands. A name, note or dismissal saved from another program's week went to the active program; a change begun
      in one program's editor was written to the program made active meanwhile. */
@@ -38855,7 +38892,9 @@ function deriveWeekView(p, monday, fulfilment){
   const phase = weekPhaseFor(p, progWeek);
   const ptype = phase ? getProgramPhase(phase.phaseType) : null;
   const sessions = days.filter(d => d.workout);
-  const mins = sessions.reduce((n, d) => n + (builderEstimateMinutes(d.template) || 0), 0);
+  /* D181 (E135) — the time planned is the sessions planned: a session inside a pause was never owed (D90, D169), and its
+     time is not planned either ("0 of 1 done · 3 paused" beside the four sessions' time) */
+  const mins = sessions.filter(d => d.status !== 'paused').reduce((n, d) => n + (builderEstimateMinutes(d.template) || 0), 0);
   const tally = {};
   sessions.forEach(d => { const prof = deriveWorkoutProfile(d.template); Object.keys(prof.tally).forEach(g => { tally[g] = (tally[g] || 0) + prof.tally[g]; }); });
   const sunday = civilAddDays(monday, 6);
@@ -39191,7 +39230,12 @@ function renderWeekSheet(how, focusId){
   const body = weekSheetBodyEl();   // D179B — the sheet's, or My plan's when docked
   if(!st || !body) return;
   const p = getProgram(st.programId);
-  if(!p){ body.innerHTML = ''; return; }
+  /* D181 — the program this week belongs to is gone (deleted in another window): the sheet says so instead of going blank */
+  if(!p){
+    body.innerHTML = st.docked ? '' : '<div class="wsv-head"><div class="wsv-locked">This program is no longer on this device.</div></div>';
+    if(!st.docked){ const t = document.getElementById('weekSheetTitle'); if(t) t.textContent = 'Week'; }
+    return;
+  }
   const v = deriveWeekView(p, st.monday);
   const title = document.getElementById('weekSheetTitle');
   if(title) title.textContent = v.name || p.name || 'Week';
@@ -39219,7 +39263,7 @@ function renderWeekSheet(how, focusId){
     <div class="wsv-head">
       <div class="wsv-nav">
         <button type="button" class="wsv-step" data-fid="prev" onclick="weekSheetStep(-1)" aria-label="Previous week" ${st.monday <= firstMon ? 'disabled' : ''}>‹</button>
-        <div class="wsv-when"><span class="wsv-k">${escapeHtml(heldAt ? 'Paused at Week ' + heldAt + (v.weeks ? ' of ' + v.weeks : '') : stateWord + ' · Week ' + v.calWeek + (v.weeks ? ' of ' + v.weeks : ''))}</span><span class="wsv-dates">${escapeHtml((heldAt ? 'Viewing ' : '') + weekRangeText(v.monday))}</span></div>
+        <div class="wsv-when">${st.docked ? '<span class="wsv-dates wsv-prog">' + escapeHtml(p.name || 'Your program') + '</span>' : ''}<span class="wsv-k">${escapeHtml(heldAt ? 'Paused at Week ' + heldAt + (v.weeks ? ' of ' + v.weeks : '') : stateWord + ' · Week ' + v.calWeek + (v.weeks ? ' of ' + v.weeks : ''))}</span><span class="wsv-dates">${escapeHtml((heldAt ? 'Viewing ' : '') + weekRangeText(v.monday))}</span></div>
         <button type="button" class="wsv-step" data-fid="next" onclick="weekSheetStep(1)" aria-label="Next week" ${lastMon && st.monday >= lastMon ? 'disabled' : ''}>›</button>
       </div>
       ${focus}
@@ -41553,6 +41597,7 @@ function pgxCreateOwn(){
    nothing: every change is still D159's one writer, with its rules and its Undo.
    ========================================================= */
 let pgxWeek = null;          // the Monday My plan shows; null = this week (always inside the program's weeks)
+let _pgxWeekOf = null;       // D181 (E133) — the program that Monday was chosen for; null = whichever the page shows
 let _pgxSubjectId = null;    // the program the page is drawn for (renderMyTraining)
 let _pgxPlansSeen = null;    // its week changes as the page last drew them
 /* Week changes made in My plan reach the rest of the page (the Overview, This Week, the Results) the next time it is
@@ -41575,7 +41620,8 @@ function pgxSelectedMonday(p){
   let first = null, last = null;
   try{ first = programWeekMonday(p); }catch(e){ first = null; }
   try{ last = civilMonday(programEndDate(p)); }catch(e){ last = null; }
-  let m = pgxWeek || civilMonday(localDateStr());
+  /* D181 (E133) — a week chosen in one program's My plan is not chosen in another's: that one opens at this week */
+  let m = (pgxWeek && (!_pgxWeekOf || _pgxWeekOf === p.id) ? pgxWeek : null) || civilMonday(localDateStr());
   if(first && m < first) m = first;
   if(last && m > last) m = last;
   return m;
@@ -41634,6 +41680,7 @@ function pgxUndock(){
 /* A week chosen on the roadmap: marked there, and drawn below, stepping in. */
 function pgxSelectWeek(monday){
   pgxWeek = monday;
+  _pgxWeekOf = _pgxSubjectId;   // D181 (E133) — chosen for the program on the page
   try{
     document.querySelectorAll('#pgxPanel-plan .pgx-wc').forEach(b => {
       const on = b.dataset.mon === monday;
@@ -41665,6 +41712,7 @@ function openProgramWeek(monday, opts){
     weekSheetState = null;
   }
   pgxWeek = monday || null;
+  _pgxWeekOf = null;   // D181 — asked for the program the page shows
   if(weekSheetState && weekSheetState.docked) weekSheetState = null;   // a fresh look at the week asked for
   let open = false;
   try{ const ov = document.getElementById('myTrainingOverlay'); open = !!(ov && ov.classList.contains('open')) && trainingTab === 'program' && _pgxMode === 'program'; }catch(e){ open = false; }
@@ -52945,7 +52993,9 @@ function paintPlanChip(){
   /* D164 — the chip is renderAll's first surface: an open Program page (this week, the next workout) is redrawn with
      everything else, so a move in the week sheet, a drag on its own strip or a finished workout shows at once, instead
      of waiting for the page to be reopened. renderAll itself is unchanged. */
-  try{ const ov = document.getElementById('myTrainingOverlay'); if(ov && ov.classList.contains('open') && trainingTab === 'program') renderSurface('renderMyTraining', renderMyTraining); }catch(e){}
+  /* D181 (E137) — with the list of the athlete's programs on My plan (renderTrainingProgramTab draws it, then the page): a
+     program made current, paused or finished in Program details left the list marking the one before as CURRENT */
+  try{ const ov = document.getElementById('myTrainingOverlay'); if(ov && ov.classList.contains('open') && trainingTab === 'program') renderSurface('renderTrainingProgramTab', renderTrainingProgramTab); }catch(e){}
 }
 
 /* D88 — each surface is painted independently. These ran as one unbroken
@@ -54054,9 +54104,82 @@ const PROGRAM_LIMITS = { minWeeks:1, maxWeeks:104, maxPrograms:50, maxNameLength
 function defaultProgramsStore(){ return { version:1, activeProgramId:null, programs:[] }; }
 let programsStore = defaultProgramsStore();
 
+/* =========================================================
+   ONE PROGRAM STORE IN EVERY WINDOW  (Phase D181)
+   ---------------------------------------------------------
+   LOOP holds the athlete's programs in memory and writes them back whole. Two windows of LOOP on one device (two
+   browser tabs, or a tab beside the installed app on a computer) each held a copy, and neither read the other's writes
+   again: the window left behind kept showing the program as it was, and its next change wrote its whole old copy over
+   the newer one — a pause and its record erased, a finished or deleted program brought back and made active again, a
+   switch to another program undone (E131).
+
+   What is stored is the authority. A window remembers the text it last read or wrote (_programsRaw); when what is
+   stored differs, another window wrote. This window then takes the stored programs as they are (the reading
+   loadPrograms does) and redraws every screen that shows them, and a change it was about to make is refused: it was
+   decided on programs that are no longer what is stored, so nothing is written (commitProgramChange, weekCommit). The
+   athlete sees the programs as they are and can make the change again. A program draft is this window's own work: it is
+   kept, on top of the stored programs (saveProgramDraft). localStorage's storage event tells a window at once; a window
+   returning to view checks as well. Nothing stored changes shape, and nothing here decides anything about a program.
+   ========================================================= */
+let _programsRaw;                          // the stored programs as this window last read or wrote them; undefined until loaded
+let _programsRefusedElsewhere = false;     // the last program change was refused because another window had written
+const PROGRAMS_CHANGED_ELSEWHERE = 'Your programs were changed in another LOOP window, so nothing was saved. This now shows them as they are.';
+function programsStoredNow(){ try{ return typeof LOOPStore.peek === 'function' ? LOOPStore.peek(PROGRAMS_KEY) : undefined; }catch(e){ return undefined; } }
+function programsChangedElsewhere(){
+  if(_programsRaw === undefined) return false;
+  const now = programsStoredNow();
+  return now !== undefined && now !== _programsRaw;
+}
+function adoptStoredPrograms(){
+  const raw = programsStoredNow();
+  if(raw === undefined) return false;
+  let next = defaultProgramsStore();
+  if(raw){
+    try{ const parsed = JSON.parse(raw); if(parsed && Array.isArray(parsed.programs)) next = Object.assign(defaultProgramsStore(), parsed); }
+    catch(e){ return false; }   // unreadable: this window keeps what it has, as loadPrograms does
+  }
+  programsStore = next;
+  _programsRaw = raw;
+  invalidateProgramCache();
+  return true;
+}
+/* Every screen that shows the programs: the tabs, the header and an open Program page (renderAll), and the sheets that
+   can be open over them, which renderAll does not draw. */
+function refreshProgramViews(){
+  try{ renderAll(); }catch(e){}
+  refreshOpenProgramSheets();
+}
+function refreshOpenProgramSheets(){
+  const open = id => { try{ const el = document.getElementById(id); return !!(el && el.classList.contains('open')); }catch(e){ return false; } };
+  try{ if(open('programDetailOverlay')) renderProgramDetail(); }catch(e){}
+  try{ if(open('weekSheetOverlay') && weekSheetState && !weekSheetState.docked) renderWeekSheet(); }catch(e){}
+}
+let _programsRedrawQueued = false;
+function programsRedrawSoon(){
+  if(_programsRedrawQueued) return;
+  _programsRedrawQueued = true;
+  setTimeout(() => { _programsRedrawQueued = false; refreshProgramViews(); }, 0);
+}
+/* Another window changed the programs: take them and redraw. */
+function noticeProgramsElsewhere(){
+  if(!programsChangedElsewhere()) return false;
+  if(!adoptStoredPrograms()) return false;
+  refreshProgramViews();
+  return true;
+}
+/* What to tell the athlete when a program change did not save: why, if it was another window. */
+function programRefusal(words){ return _programsRefusedElsewhere ? PROGRAMS_CHANGED_ELSEWHERE : words; }
+if(typeof window !== 'undefined' && window.addEventListener){
+  window.addEventListener('storage', e => { try{ if(!e || e.key === null || e.key === 'loop_' + PROGRAMS_KEY) noticeProgramsElsewhere(); }catch(err){} });
+}
+if(typeof document !== 'undefined' && document.addEventListener){
+  document.addEventListener('visibilitychange', () => { try{ if(document.visibilityState === 'visible') noticeProgramsElsewhere(); }catch(e){} });
+}
+
 async function loadPrograms(){
   try{
     const r = await LOOPStore.get(PROGRAMS_KEY);
+    _programsRaw = (r && typeof r.value === 'string') ? r.value : null;   // D181 — what this window last read
     if(r && r.value){
       const parsed = JSON.parse(r.value);
       if(parsed && Array.isArray(parsed.programs)){
@@ -54067,7 +54190,12 @@ async function loadPrograms(){
   invalidateProgramCache();
 }
 async function persistPrograms(){
-  try{ return await LOOPStore.set(PROGRAMS_KEY, JSON.stringify(programsStore)); }
+  try{
+    const raw = JSON.stringify(programsStore);
+    const saved = await LOOPStore.set(PROGRAMS_KEY, raw);
+    if(saved === true) _programsRaw = raw;   // D181 — and what it last wrote
+    return saved;
+  }
   catch(e){ return false; }
 }
 
@@ -54095,6 +54223,14 @@ async function persistPrograms(){
 const PROGRAM_SAVE_REFUSED = 'That change could not be saved to this device.';
 
 async function commitProgramChange(apply){
+  /* D181 (E131) — another window has written since this one read: the stored programs are taken and shown, and this change,
+     decided on what is no longer stored, writes nothing */
+  _programsRefusedElsewhere = false;
+  if(programsChangedElsewhere() && adoptStoredPrograms()){
+    _programsRefusedElsewhere = true;
+    programsRedrawSoon();
+    return false;
+  }
   const snapshot = JSON.stringify(programsStore);
   const restore = () => {
     try{ programsStore = JSON.parse(snapshot); }catch(e){}
@@ -54146,10 +54282,13 @@ function getStoredProgramDraft(){
    and throwing their work away to match a failed disk write would be the very
    loss this is meant to report. The answer travels; the draft stays. */
 async function saveProgramDraft(record){
+  /* D181 — the draft is this window's own work: kept, on top of the programs as they are stored now */
+  if(programsChangedElsewhere() && adoptStoredPrograms()) programsRedrawSoon();
   programsStore.draft = record;
   return (await persistPrograms()) === true;
 }
 async function clearProgramDraft(){
+  if(programsChangedElsewhere() && adoptStoredPrograms()) programsRedrawSoon();   // D181
   if(!programsStore.draft) return false;
   const kept = programsStore.draft;
   delete programsStore.draft;
@@ -60185,7 +60324,10 @@ async function pbCommit(btn){
 
   if(!result || !result.ok){
     if(btn) btn.disabled = false;
-    alert((result && result.errors && result.errors[0]) || "That didn't save. Nothing was lost — try again.");
+    /* D181 — why, when the program was changed or deleted in another window */
+    const gone = pbState.mode === 'edit' && pbState.editingId && !getProgram(pbState.editingId);
+    alert(gone ? 'This program is no longer on this device, so nothing was saved.'
+      : programRefusal((result && result.errors && result.errors[0]) || "That didn't save. Nothing was lost — try again."));
     return;
   }
 
@@ -64596,7 +64738,12 @@ function closeProgramDetail(){
 function renderProgramDetail(){
   const el = document.getElementById('programDetailBody');
   const p = getProgram(detailProgramId);
-  if(!el || !p) return;
+  if(!el) return;
+  /* D181 — its program is gone (deleted in another window): said, with nothing left that could act on it */
+  if(!p){
+    if(detailProgramId != null) el.innerHTML = '<div class="prog-detail-head"><div class="prog-detail-name">This program is no longer on this device</div></div><p class="prog-onpage">It was deleted in another LOOP window, so there is nothing here to change.</p>';
+    return;
+  }
   /* D179B — for the program on the Program page, these are its management (phases, pause, resume, complete, delete); its
      week, counts, missed sessions and schedule are on the page itself, so they are not repeated here */
   const onPage = (() => { try{ const ap = getActiveProgram(); return !!ap && ap.id === p.id && ap.status !== 'completed'; }catch(e){ return false; } })();
@@ -64658,18 +64805,18 @@ function renderProgramDetail(){
    told to the athlete rather than swallowed. */
 async function doPauseProgram(){
   const ok = await pauseProgram(detailProgramId);
-  renderProgramDetail();
-  if(!ok) alert("That didn't save, so the program is still running. Nothing was changed — try again.");
+  refreshProgramViews();   // D181 — every screen that shows the program at once (Today, Train, the page beneath), not on closing
+  if(!ok) alert(programRefusal("That didn't save, so the program is still running. Nothing was changed — try again."));   // D181 — or why
 }
 async function doResumeProgram(){
   const ok = await resumeProgram(detailProgramId);
-  renderProgramDetail();
-  if(!ok) alert("That didn't save, so the program is still paused. Nothing was changed — try again.");
+  refreshProgramViews();
+  if(!ok) alert(programRefusal("That didn't save, so the program is still paused. Nothing was changed — try again."));
 }
 async function doActivateProgram(){
   const ok = await setActiveProgram(detailProgramId);
-  renderProgramDetail();
-  if(!ok) alert("That didn't save. Nothing was changed — try again.");
+  refreshProgramViews();
+  if(!ok) alert(programRefusal("That didn't save. Nothing was changed — try again."));
 }
 async function doCompleteProgram(){
   /* D40 — one program-history calculator. This used to call a pre-D38
@@ -64680,13 +64827,17 @@ async function doCompleteProgram(){
      date fallback that never claims a session another program owns. */
   const dp = getProgram(detailProgramId);
   const s = dp ? deriveProgramCompletion(dp, localDateStr()) : null;
-  await completeProgram(detailProgramId);
-  renderProgramDetail();
+  /* D181 (E134) — "Program complete" only for a program that was marked complete: a refused save said it anyway */
+  const ok = await completeProgram(detailProgramId);
+  refreshProgramViews();
+  if(!ok){ alert(programRefusal("That didn't save, so the program was not marked complete. Nothing was changed — try again.")); return; }
   if(s) alert(`Program complete — ${s.name}\n\n${s.weeks} weeks\n${s.completedSessions} workouts\n${s.prs} record${s.prs===1?'':'s'}`);
 }
 async function doDeleteProgram(){
   if(!confirm('Delete this program? Your workout history is not affected.')) return;
-  await deleteProgram(detailProgramId);
+  /* D181 (E134) — a delete that did not save keeps the program and says so; it closed as though deleted */
+  const ok = await deleteProgram(detailProgramId);
+  if(!ok){ renderProgramDetail(); alert(programRefusal("That didn't save, so the program is still here. Nothing was changed — try again.")); return; }
   closeProgramDetail();
   openTraining('program');   // D167 — the Program home, not the old Programs list
 }
@@ -72305,6 +72456,7 @@ function noticeNewDay(){
   loopDay = today;
   timeModeNewDay();   // D166 — yesterday's Time Mode is not today's
   renderAll();
+  refreshOpenProgramSheets();   // D181 (E132) — Program details and a week sheet open over the page are redrawn for the new day too
   return true;
 }
 

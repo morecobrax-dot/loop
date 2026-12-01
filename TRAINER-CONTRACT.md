@@ -22031,3 +22031,66 @@ a simulated browser can settle.
 **Unchanged.** Every sheet's own open and close, the scroll lock's depth and offset, the workout and its guards (D177, E126,
 E128, D179A), D167/D168's held height, the week drag, saving, records, XP, the Session Score, the program engines, D180's
 program ownership, backups and every storage key; no stylesheet change. Contract 306 holds it.
+
+## §228 — ONE PROGRAM STATE: EVERY WINDOW, EVERY SCREEN (D181 · LOOP 10.105 · loop-v282)
+
+**The rule.** The stored programs are the authority, and every screen that shows a program shows them as they are: the
+header chip, Today, Train, the Program page (its lead card, My plan's week and roadmap, Results), Program details and a week
+sheet over the page. A screen is redrawn when what it shows changes, whether the change was made in another screen, in
+another window, or by the calendar turning a day. Navigation writes nothing. A change decided on programs that are no longer
+what is stored writes nothing, and the athlete is told why.
+
+**One store in every window (E131 closed).** LOOP holds the programs in memory and writes them back whole. Two windows of
+LOOP on one device — two browser tabs, or a tab beside the installed app on a computer — each held a copy and never read the
+other's writes again: the window left behind kept showing the program as it was, and its next change wrote its whole old copy
+over the newer one. Measured on 10.104: a pause made in one window and its pause record were erased by a week move in the
+other; a finished program and a deleted one were brought back and made active again; a switch to another program was undone.
+Now a window remembers the stored text it last read or wrote (`_programsRaw`, set by `loadPrograms` and `persistPrograms`);
+`LOOPStore.peek` reads what is stored at that moment without waiting (localStorage; the artifact store cannot, and is treated
+as before). localStorage's own `storage` event, and a window returning to view, take another window's programs as stored
+(`adoptStoredPrograms`, the reading `loadPrograms` does) and redraw every screen that shows them (`refreshProgramViews`:
+`renderAll`, whose chip redraws an open Program page, and the Program details and week sheets over it,
+`refreshOpenProgramSheets`). A change made before that news arrived is refused where every program change is written
+(`commitProgramChange`, and the week writer `weekCommit` before its own checks): the stored programs are taken and shown,
+nothing is written, and the athlete is told ("Your program was changed in another LOOP window, so nothing was saved…",
+`WEEK_BLOCK_WORDS.elsewhere`, `PROGRAMS_CHANGED_ELSEWHERE` through `programRefusal`). A program draft is the athlete's own
+work in this window: it is saved on top of the stored programs, never over them. With one window nothing changes: every
+change answers and stores exactly as 10.104 did (Contract 307 D1 replays 10.104's functions). No second engine: ownership
+stays D180's (`weekOwnerProgram`), the lifecycle D89/D90's.
+
+**Sheets over the page follow the day and the program (E132 closed).** Program details and a week sheet open over the
+Program page were drawn once: at a new day (`noticeNewDay`, D93) they kept yesterday — a day that had just been missed still
+said Today, the missed list stopped a day early. A new day now redraws them with every other screen. Their program deleted in
+another window, Program details says "This program is no longer on this device" with nothing left to press, and the week
+sheet says the same instead of going blank under the old title.
+
+**A chosen week belongs to its program (E133 closed).** A later week chosen on one program's My plan stayed chosen when the
+page began showing another program, which then opened at that date (B's Week 5 of 6 for A's chosen Week 7). The week is
+remembered with the program it was chosen for (`_pgxWeekOf`); another program's My plan opens at this week. A week asked for
+from outside the page (Today's Edit week, a coaching line) belongs to whichever program the page shows, as before.
+
+**The list of programs follows too (E137 closed).** On My plan, the list of the athlete's programs kept marking the previous
+program CURRENT after another was made current, paused or finished in Program details: the redraw an open Program page gets
+with every screen drew the page but not the list. It now draws both (`renderTrainingProgramTab`).
+
+**Refusals tell the truth (E134 closed).** Mark complete whose save was refused announced "Program complete — …" over a program
+still running; Delete program whose save was refused closed as though done. Each now says it did not save and leaves the
+program as it is; Pause, Resume and Make active say why when another window was the reason.
+
+**A paused week's time is its owed sessions' (E135 closed).** The week editor's head read "0 of 1 done · 3 paused · ~3 h 10 min
+planned": the time counted the three paused sessions D90 and D169 say were never owed. `deriveWeekView`'s minutes now count
+the sessions still planned (~55 min); a week with nothing paused is unchanged.
+
+**My plan names its program.** My plan's week editor (docked, D179B) now carries the program's name above its week, so the
+editor never edits a program it does not name; the week sheet's title already did. No stylesheet change (the name uses the
+docked head's own muted line).
+
+**Investigated, intentional, unchanged.** Program details over the page does not redraw the page beneath it while open (it
+covers it; every way out redraws). Opening the Program page clears a stored edit draft for a program that no longer exists
+(D51C housekeeping of the draft only). E109 (the roadmap numbers paused weeks by the calendar) was kept by an earlier brief.
+E73 (the missed banner on a paused day) was fixed by D170 (E98); D181 notes it under E73 (its heading is kept as recorded). Other stores are still written whole
+from each window's memory (E136, open).
+
+**Unchanged.** Every program engine and writer rule (D43/D44, D89, D90, D159–D180), the Program page's drawing, the
+lifecycle mutators, saving (D179A), Session Score, XP, records, coaching, D180.5's guards, backups and every storage key;
+no stylesheet change, no schema change, no migration. Contract 307 holds it.
