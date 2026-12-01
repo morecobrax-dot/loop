@@ -3,11 +3,11 @@
   "appId": "loop",
   "version": "10.105",
   "phase": null,
-  "status": "release_ready",
+  "status": "stable",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.105 release (loop-v282): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
+  "nextAction": "LOOP 10.105 is live (loop-v282, released 2026-12-01). Next: D182 — One Workout History: every store safe across windows (E136), workouts merged by id.",
   "blocker": null,
-  "updatedAt": "2026-12-01T13:35:14Z"
+  "updatedAt": "2026-12-01T14:43:35Z"
 }
