@@ -22159,3 +22159,69 @@ measurements, Friends, workout dates and identities, D179A's ticked-set saving, 
 D180.5's guards, the stylesheet and markup, every data key and the schema; no migration, and no stored workout is rewritten.
 Other stores are still written whole per window (E138, recorded with their weight). Contract 308 holds it; the two-window
 browser rig is `qa/d182-windows.js`.
+
+## §230 — THE HEAD IS THE TRUTH: PERSISTENCE HARDENING (D183 · LOOP 10.107 · loop-v284)
+
+**The rule.** A save LOOP reports is stored, and nothing that happens afterwards in another window, a crash, a full store,
+an older LOOP in another tab or a reset made elsewhere can take it away or bring back what was removed. A write LOOP
+reports as not saved never turns up later. Stored data LOOP cannot read is never written over.
+
+**What was wrong (E143, found by D183's audit of §229).** §229's step wrote localStorage inside the IndexedDB transaction
+and, if the transaction aborted, put localStorage back from its handler — after the lock was free, blind. Driven in a
+deterministic model of one origin (one IndexedDB whose read-write transactions run one at a time, each window with its own
+localStorage copy) on 10.106's own code: a window that committed in between had its saved workout erased from
+localStorage while the aborted workout, reported not saved, was committed; the undo reused the write count, so a third
+window whose copy still showed the aborted write decided on it and a saved workout was lost from both copies; a reset
+deleted the heads, so a window that had not heard of it wrote the old history back; a crash after the localStorage write
+let the next window commit a workout never acknowledged. Without IndexedDB (or when its open did not answer), a write was
+made unlocked on a localStorage copy that could be behind (E142); a 10.105 tab's whole copy replaced the history (E141);
+an unreadable history was written over by the window that read it (E140).
+
+**The head is the truth.** Each store written through the step (the history, cardio, programs, objectives, every plan's
+saved workouts) has a head in IndexedDB: its text, a write count, a write token, the fingerprints of its last texts, and
+for stores of records what it knows of each record (the write that added it, the last that changed it, the records it
+removed). A write, inside the transaction, puts a marker naming it (`h<seq>.<token>.<hash>`) in localStorage, then the
+text, then the head; a full store throws at either localStorage write and nothing is committed. Nothing is written back
+after an abort: the aborting window runs the step again, which copies the head into localStorage. The letter keeps 10.106,
+which reads the marker as a number, from ever taking a 10.107 write for newer than its head.
+
+**What localStorage holds, read against the head (storeResolve), by content.** The head's text: in step. The text of a
+write whose marker is there but which never committed: set aside (the head stands, localStorage is set back). A text the
+head held a moment ago, or a marker older than the head with its own text: this window's copy is behind (the head stands).
+Anything else was written outside the step — an older LOOP in another tab, a window without IndexedDB — and is taken in:
+a whole store (the programs) as D181 reads it; a store of records by merging, which only adds (every head record stays; a
+record only in that copy is added unless the head removed it; a record in both takes that copy's version unless a write
+in the step changed it). A copy that cannot be read never replaces a head that can. Taking in a write from outside happens
+even when the window's own change is refused, so it is never lost to a refusal. Every decision, every adoption by another
+window (the storage event, returning to view) and the export read the store this way.
+
+**A reset** leaves, for every store, a head that holds nothing and remembers every record it held as removed, committed
+before anything is erased; if that cannot be done, nothing is erased and the athlete is told. A window that has not heard
+of the reset cannot write the old data back, and neither can an older LOOP's stale copy.
+
+**A store that cannot be read (E140)** is never written over by anything. At launch an unreadable history is held as
+unreadable (not as empty) and said once. A save refused for it asks one question: keep a copy of the exact bytes (a
+verified backup_v* key on this device and a copy beside the head; either is enough) and as a file, then carry on with the
+last readable history LOOP committed on this device, or with an empty one — written only over exactly those bytes. The
+programs keep D181's rule.
+
+**Without IndexedDB (E142)** there is no step across windows, and no other mechanism gives one: Web Locks make windows
+take turns but cannot tell a window whether its localStorage copy has caught up. Every 10.107 window holds a Web Lock of its
+own; a write made without IndexedDB takes an exclusive lock and is made only while no other LOOP window holds one —
+otherwise it is refused and the reason said, the workout kept. A browser with neither says once that LOOP should be used in
+one window. Such a write leaves the marker as it is, so it is merged in when IndexedDB is back.
+
+**Objectives and saved workouts (E138).** Objectives merge by instance: a reward latched in either window stands and is
+paid once; a completed instance this window had read and that was removed elsewhere (a reset, a D162 withdrawal) stays
+removed; no write withdraws a latch; D99's limit per period holds after a merge. Saved workouts merge by kind and id: the
+same one changed in two windows, or changed here and deleted there, is asked about; a deleted one never comes back from an
+older copy; a change that does not land is put back and said.
+
+**Browsers.** IndexedDB transactions and Web Locks as §229. Only Chromium (Edge) was driven, with real 10.105 and 10.106
+builds open beside 10.107 on one origin. WebKit was not run.
+
+**Unchanged.** XP, the Session Score, records, mastery, coaching (D49, D125), program adherence and periodization,
+measurements, drafts and rest timers, D179A's ticked-set saving, D180–D182, the stylesheet and markup, every data key and
+the schema, the backup format; no migration, and no stored workout is rewritten. One window writes the same bytes as
+10.106. Contract 309 holds it (its section W runs LOOP's own storage engine, today's and 10.106's, through every forced
+race boundary); the browser rig is `qa/d183-persistence.js`.

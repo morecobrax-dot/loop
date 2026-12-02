@@ -3505,7 +3505,7 @@ page drawn for the new one. The redraw an open Program page gets with every scre
 not the list (`renderTrainingProgramTab` draws the list, then the page); it now draws both. Contract 307 C9; rig181 (every
 step on My plan checks the list).
 
-## E138 — The other stores are still written whole from each window's memory · P3 · OPEN
+## E138 — The other stores are still written whole from each window's memory · P3 · CLOSED (10.107) for objectives and saved workouts · OPEN for the P4/P5 stores
 
 D182 made the history, cardio and programs one write at a time across windows (E136). Every other store is still held per
 window and written back whole, so with LOOP open in two windows one window's write can replace the other's. Read for data
@@ -3521,6 +3521,8 @@ loss, by what each holds (none reproduced in D182; the installed iPhone app runs
   the shadow trainer's log or app state, shown again or re-derived.
 The mechanism D182 built (`storeCommit` and a per-store decision) applies to each; objectives and saved workouts first.
 
+**D183 (10.107):** objectives and every plan’s saved workouts are now written through the step (storeCommit): objectives merged by instance, a reward latched in either window kept and paid once, a completed instance already read by a window and removed elsewhere (a reset, a D162 withdrawal) not brought back, D99’s per-period limit held after a merge; saved workouts merged by kind and id, the same one changed in two windows or changed here and deleted there asked about, a deleted one never brought back by an older copy, and a change that does not land put back and said (it was silent). Still written whole per window: the P4 and P5 stores above (exerciseNotes, exercisePrefs, athleteProfile, gymProfile, dailyReadiness, schedule, cardioDraft; dismissedMissed, trainerLog, onboarding, lastSeenUpdateId, selectedPlan, planStart). Contract 309 O/P/W16/W17/W23, `qa/d183-persistence.js` Z10.
+
 ## E139 — The program builder's finish could write its draft back · P4 · CLOSED (10.106)
 
 Found by D182's suite. `pbCommit` ended a draft with `pbEndDraft()` without waiting for it, then closed the builder, whose
@@ -3529,18 +3531,64 @@ became one step across windows (`storeCommit`) the close wrote the finished draf
 it over the live program. `pbCommit` now waits for the draft's end (`await pbEndDraft()`). Contract 152's "cancelling writes
 nothing at all" (D51C) caught it.
 
-## E140 — A stored history that cannot be read is written over by the next save · P4 · OPEN
+## E140 — A stored history that cannot be read is written over by the next save · P4 · CLOSED (10.107)
 
 Unchanged since D88, recorded by D182: at launch a history that does not parse to a list is treated as absent (`boot`), so the
 athlete sees none, and the next workout saved in that window writes a new history over the unreadable text. D182 refuses to
 write over an unreadable history written by another window (`unreadable`), but keeps the launch rule, which is a product
 decision (show nothing and keep the text for recovery, or offer a repair) outside D182's scope.
 
-## E141 — A window still running an older LOOP writes the history whole · P4 · OPEN
+**D183 (10.107):** a stored list that cannot be read is never written over, on any path (it was written over on the fast path: the window that read it so). At launch the history is held as unreadable, not as empty, and said once. A save refused for it offers one way on: keep a copy of the exact bytes (a verified backup_v* key on this device and a copy beside the head in IndexedDB — either is enough — and a file), then carry on with the last readable history LOOP committed on this device, or with an empty one, written only over exactly those bytes. The same for activities, objectives and saved workouts (the defaults are shown, not written over unreadable ones). The programs keep D181’s rule (an unreadable stored copy is written over). Contract 309 B1–B6, W15; `qa/d183-persistence.js` Z9.
+
+## E141 — A window still running an older LOOP writes the history whole · P4 · MITIGATED (10.107)
 
 D182's protection needs every open window on 10.106 or later. A tab left open on 10.105 or earlier (a browser tab not yet
 reloaded after the update) still writes its whole copy, outside the step; a 10.106 window decides on that write when it is
 newer (its localStorage copy at the head's count), but cannot stop the older tab writing over it. Closes as old tabs reload.
+
+**D183 (10.107):** measured with a real 10.105 and 10.106 beside 10.107 on one origin. An older tab still writes its whole copy (its code cannot be changed), but 10.107 now merges such a write into the head instead of taking it whole: nothing 10.107 committed is lost to it, its new records are added, its edits are kept unless 10.107 changed that record since, and a record 10.107 removed does not come back. A removal made in the older tab is not followed (the merge only adds). 10.106 tabs never take a 10.107 write that did not commit (the marker does not read as a number to them). It closes as old tabs reload. Contract 309 W10, W11, W16, W17, W22; `qa/d183-persistence.js` Z7.
+
+## E142 — Without IndexedDB, a window wrote with no step across windows · P3 · PROVEN · CLOSED (10.107)
+
+Recorded by D182's report, proven by D183: where IndexedDB could not be opened (missing, an open error, or an open that
+did not answer in 4 s), 10.106 decided on a read of this window's own localStorage copy and wrote, unlocked. Beside a
+window that had just committed, that copy could still be behind, and the write replaced the other window's workout for
+good (10.106 then took the newer-looking localStorage as the truth). No reliable coordination exists without IndexedDB:
+Web Locks can make two windows take turns, but cannot tell a window whether its localStorage copy has caught up. So
+10.107 writes without IndexedDB only while this is the one LOOP window open (each 10.107 window holds a Web Lock of its
+own; the write takes an exclusive lock and asks), and otherwise refuses and says why ("LOOP is open in another window, and
+this browser can’t keep two windows’ saves apart…"), the workout kept in progress. With neither IndexedDB nor Web Locks it
+writes and says once that LOOP should be used in one window. A write made without IndexedDB leaves the marker as it is, so
+when IndexedDB is back it is merged in, never set aside. Contract 309 W8, W8b, W8c, B7; `qa/d183-persistence.js` Z5.
+
+## E143 — The D182 step could erase another window's save, lose a third window's, or commit a write never acknowledged · P2 · PROVEN · CLOSED (10.107)
+
+Found by D183's audit of 10.106's storeCommit and reproduced deterministically on 10.106's own code (a model origin: one
+IndexedDB whose read-write transactions run one at a time, each window with its own localStorage copy):
+- an aborted write's handler put the old localStorage back blind, after the lock was free: a window that committed in
+  between had its saved workout erased from localStorage (every reader and backup), and the aborted workout — reported
+  NOT saved — was committed by that window;
+- that undo reused the write count, so a window whose copy still showed the aborted write took it for the newest and a
+  third window's saved workout was lost from both copies;
+- a reset deleted the heads, so a window that had not yet heard of it decided on its cached old history and wrote it back;
+- a window that crashed after its localStorage write had its never-acknowledged workout committed by the next window.
+10.107 makes the head the only truth: localStorage is written in the step under a marker naming the write
+(`h<seq>.<token>.<hash>`), marker first; nothing is ever written back blind (the aborting window runs the step again,
+which copies the head); what localStorage holds is read against the head by its content (a write that never committed is
+set aside, an older copy is behind, anything else was written outside the step and is merged in); a reset leaves heads
+that hold nothing. Contract 309 W1–W9, W19–W22; `qa/d183-persistence.js` Z1–Z3, Z8.
+
+## E144 — D183's open edges · P4 · OPEN
+
+- At launch, objectives are evaluated before the history is read against the head (syncObjectives runs in boot,
+  reconcileStoreMirrors after first paint): after a crash in the middle of a save, a workout that was never saved can
+  complete an objective. The workout itself is set aside; the objective stays (it was earned by the session in progress).
+- While IndexedDB's open does not answer, each write waits up to 4 s before it is made without IndexedDB.
+- A saved workout changed in another window: the template sheet closes before the athlete is asked whether to replace it.
+- A window without IndexedDB cannot see a 10.105 or 10.106 tab (they hold no Web Lock), so its "only window" check passes
+  beside one.
+- The pre-import safety copy reads localStorage, which for a moment after an abort, or until the next launch after a
+  crash, can hold a write that never committed (every LOOP decision, and the export, read the head).
 
 ## Not findings — checked and clean
 

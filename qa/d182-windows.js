@@ -486,8 +486,11 @@ SCEN.X18 = async (srv, size) => {
     await sleep(2500);
     await A.waitFor(READY, 20000); await sleep(800);
     const head1 = await A.ev(HEAD), mark = await A.ev(`localStorage.getItem('loop_workoutLog@commit')`), mem = await A.ev(MEM);
-    T(`X18 ${size.join('x')} reset deletes everything it says it does: the history, its head in IndexedDB and its write count; nothing comes back after the reload`,
-      !!head0 && head1 === null && mark === null && mem.length === 0, { head0: !!head0, head1, mark, n: mem.length });
+    /* D183 restated: the head is kept, holding nothing (so a window that has not heard of the reset cannot write the old
+       history back), and its marker names that empty head; 10.106 deleted both */
+    const emptied = head1 === null ? mark === null : (head1.ids.length === 0 && (mark === null || /^h/.test(mark)));
+    T(`X18 ${size.join('x')} reset deletes everything it says it does: the history, and its head in IndexedDB (gone, or holding nothing); nothing comes back after the reload`,
+      !!head0 && emptied && mem.length === 0, { head0: !!head0, head1, mark, n: mem.length });
   } finally { await close(); }
 };
 

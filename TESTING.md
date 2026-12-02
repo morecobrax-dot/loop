@@ -233,6 +233,10 @@ The suite runs LOOP in a Node vm with a stubbed DOM and one in-memory store, so 
 `qa/` holds real-browser rigs (Edge over the DevTools protocol) for what only a browser shows: since D182,
 `qa/d182-windows.js` drives two LOOP windows writing the history at once, conflicts through the editor, a restore beside a
 save, crashes mid-write, a full store, the open workout's one-window rule and more, at every size. See `qa/README.md`.
+Since D183, `qa/d183-persistence.js` forces every storage race boundary in real windows (an abort heard after another
+window committed, a crash between two writes, no IndexedDB, real 10.105 and 10.106 builds open beside the build) and checks that
+localStorage, the IndexedDB head, each window's memory, Log and XP agree. Contract 309 runs LOOP's own storage engine, today's
+and 10.106's, through the same boundaries in a deterministic model of one origin, inside the suite.
 They are Chromium only: nothing there is evidence about WebKit or a physical iPhone. Don't run them beside a full verify.
 
 ---
