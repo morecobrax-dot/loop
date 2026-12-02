@@ -32,6 +32,7 @@ async function launch(opts){
   const args = ['--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-features=Translate,msEdgeSidebarV2',
     o.headed ? '--window-size=520,1000' : '--headless=new', 'about:blank'];
+  try{ fs.rmSync(path.join(prof, 'DevToolsActivePort'), { force: true }); }catch(e){}   /* a kept profile's last port would be read before Edge writes its new one */
   const proc = cp.spawn(EDGE, args, { stdio: ['ignore', 'ignore', 'pipe'] });
   let ws = null;
   const portFile = path.join(prof, 'DevToolsActivePort');
@@ -59,6 +60,13 @@ async function launch(opts){
   };
   b.close = async () => {
     for(const s of b.sessions){ try{ s.ws.close(); }catch(e){} }
+    /* Edge writes localStorage to disk lazily: a kept profile is closed with Browser.close and given time to exit, so
+       what the pages wrote is on disk for the next launch. A throwaway profile is simply killed. */
+    if(o.profile && proc.exitCode === null){
+      const exited = new Promise(r => proc.once('exit', r));
+      try{ const c = await connect(ws); c.send('Browser.close').catch(() => {}); }catch(e){}
+      await Promise.race([exited, sleep(8000)]);
+    }
     try{ proc.kill(); }catch(e){}
     if(!o.profile && !process.env.KEEP_PROFILE){
       for(let i = 0; i < 30; i++){ await sleep(200); try{ fs.rmSync(prof, { recursive: true, force: true }); if(!fs.existsSync(prof)) break; }catch(e){} }
