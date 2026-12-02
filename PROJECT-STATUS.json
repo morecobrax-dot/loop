@@ -3,11 +3,11 @@
   "appId": "loop",
   "version": "10.107",
   "phase": null,
-  "status": "release_ready",
+  "status": "stable",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.107 release (loop-v284): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
+  "nextAction": "LOOP 10.107 is live (loop-v284, released 2026-12-02). Next: D184 — assisted-exercise accuracy (E76) and athlete-facing improvements.",
   "blocker": null,
-  "updatedAt": "2026-12-02T05:01:33Z"
+  "updatedAt": "2026-12-02T05:06:50Z"
 }
