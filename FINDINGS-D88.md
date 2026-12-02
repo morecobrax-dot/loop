@@ -3486,7 +3486,7 @@ they did not save and leave the program as it is. Contract 307 C6.
 On 10.104 the week editor read "0 of 1 done · 3 paused · ~3 h 10 min planned" — four sessions' time beside one session owed.
 `deriveWeekView` now counts only sessions still planned (~55 min); an unpaused week is unchanged. Contract 307 C5.
 
-## E136 — The other stores are still written whole from each window's memory · P2 · PROVEN · OPEN
+## E136 — The other stores are still written whole from each window's memory · P2 · PROVEN · CLOSED (10.106) for the history, cardio and programs
 
 D181 made the programs one store in every window (E131). The other stores keep 10.104's behaviour: each window holds its own
 copy and writes it back whole, so with LOOP open in two windows a workout saved in one can be overwritten by a workout saved
@@ -3495,6 +3495,8 @@ active-workout draft, cardio and the profile. Not changed in D181: the workout s
 for them is a merge, not a refusal. Recommended for D182 (see the D181 report). Not reachable on the installed iPhone app,
 which runs one window.
 
+**D182 (10.106):** reproduced on 10.105 in two real windows (both saves reported, one workout gone; the same for cardio and for a restore beside a save). The history, cardio and programs are now written one at a time across windows (an IndexedDB transaction on each store's head, localStorage written in it) and a window applies only its own changes by id; two changes to one workout are never decided silently, a workout finished in two windows is saved once, and the workout in progress is open in one window at a time (Web Locks). TRAINER-CONTRACT §229, Contract 308, `qa/d182-windows.js`. The remaining stores are E138.
+
 ## E137 — My plan's list of programs kept marking the previous program CURRENT · P4 · PROVEN · CLOSED (10.105)
 
 Found by D181's rig on 10.104: on My plan, opening another program's Program details, pressing Make active (or pausing or
@@ -3502,6 +3504,43 @@ finishing the current one) and coming back left the list of the athlete's progra
 page drawn for the new one. The redraw an open Program page gets with every screen (D164, `paintPlanChip`) drew the page but
 not the list (`renderTrainingProgramTab` draws the list, then the page); it now draws both. Contract 307 C9; rig181 (every
 step on My plan checks the list).
+
+## E138 — The other stores are still written whole from each window's memory · P3 · OPEN
+
+D182 made the history, cardio and programs one write at a time across windows (E136). Every other store is still held per
+window and written back whole, so with LOOP open in two windows one window's write can replace the other's. Read for data
+loss, by what each holds (none reproduced in D182; the installed iPhone app runs one window):
+- P3 `objectives` — the one XP that cannot be recomputed (D99): two windows syncing objectives can each write their own copy,
+  so a latch made in one can be replaced by the other's (reward lost until re-latched, or the instance gone).
+- P3 `planData:<plan>` — the athlete's saved workouts (templates): one made or edited in one window can be lost to another
+  window's template save.
+- P4 `exerciseNotes`, `exercisePrefs` (favourites and "never"), `athleteProfile`, `gymProfile`, `dailyReadiness`,
+  `schedule:<plan>`, `cardioDraft` — a note, a preference, a profile or readiness answer, a schedule edit, an unfinished cardio
+  session, lost to the other window's next write of the same store.
+- P5 `dismissedMissed`, `trainerLog`, `onboarding`, `lastSeenUpdateId`, `selectedPlan`, `planStart:<plan>` — a dismissal,
+  the shadow trainer's log or app state, shown again or re-derived.
+The mechanism D182 built (`storeCommit` and a per-store decision) applies to each; objectives and saved workouts first.
+
+## E139 — The program builder's finish could write its draft back · P4 · CLOSED (10.106)
+
+Found by D182's suite. `pbCommit` ended a draft with `pbEndDraft()` without waiting for it, then closed the builder, whose
+close writes the draft (D51C). The clear finished first only because the program write took a single tick; once the write
+became one step across windows (`storeCommit`) the close wrote the finished draft straight back, and the next edit opened
+it over the live program. `pbCommit` now waits for the draft's end (`await pbEndDraft()`). Contract 152's "cancelling writes
+nothing at all" (D51C) caught it.
+
+## E140 — A stored history that cannot be read is written over by the next save · P4 · OPEN
+
+Unchanged since D88, recorded by D182: at launch a history that does not parse to a list is treated as absent (`boot`), so the
+athlete sees none, and the next workout saved in that window writes a new history over the unreadable text. D182 refuses to
+write over an unreadable history written by another window (`unreadable`), but keeps the launch rule, which is a product
+decision (show nothing and keep the text for recovery, or offer a repair) outside D182's scope.
+
+## E141 — A window still running an older LOOP writes the history whole · P4 · OPEN
+
+D182's protection needs every open window on 10.106 or later. A tab left open on 10.105 or earlier (a browser tab not yet
+reloaded after the update) still writes its whole copy, outside the step; a 10.106 window decides on that write when it is
+newer (its localStorage copy at the head's count), but cannot stop the older tab writing over it. Closes as old tabs reload.
 
 ## Not findings — checked and clean
 

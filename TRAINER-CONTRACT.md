@@ -22094,3 +22094,68 @@ from each window's memory (E136, open).
 **Unchanged.** Every program engine and writer rule (D43/D44, D89, D90, D159–D180), the Program page's drawing, the
 lifecycle mutators, saving (D179A), Session Score, XP, records, coaching, D180.5's guards, backups and every storage key;
 no stylesheet change, no schema change, no migration. Contract 307 holds it.
+
+## §229 — ONE WORKOUT HISTORY: EVERY WINDOW, ONE WRITE AT A TIME (D182 · LOOP 10.106 · loop-v283)
+
+**The rule.** A save LOOP reports is a save that is stored, and no other window can take it away. Two windows of LOOP on
+one device (two browser tabs, or a tab beside the installed app on a computer) write the athlete's history one at a time,
+each applying only what it changed to what is stored; a change that would overwrite another window's change to the same
+workout is never decided silently.
+
+**What was wrong (E136 closed).** LOOP holds the history in memory and wrote it back whole (`persistLog`). Measured on
+10.105 in two real windows of one profile: each window saved a workout, both reported success, and the second write replaced
+the first — one workout was gone from the stored history; the same for cardio, and for a backup restored while another window
+saved. Reading the stored copy again before writing does not fix this by itself: the read and the write are two steps another
+window can step between, and each window's copy of localStorage can lag another window's write by a moment (Chromium and
+WebKit keep a per-process cache that is updated after the write is sent).
+
+**One write at a time (storeCommit).** Every write of the history (`workoutLog`), cardio (`cardioLog`) and the programs is
+decided and made inside one IndexedDB read-write transaction on a single record per store, the store's head (its text and a
+write count, `seq`). The browser runs read-write transactions on one object store one at a time for every window of the
+origin, and a transaction reads what every earlier one committed: no window decides on a copy another window has since
+replaced. localStorage keeps the data exactly as before (every reader, backups and older versions read it) and is written in
+the same step, with its write count beside it under `loop_<key>@commit`: a window whose localStorage copy is behind the head
+decides on the head's text; a copy written outside this step (a restore's undo, an older LOOP in another tab) is newer than the
+head and is what is decided on. The transaction commits only after localStorage took the write (strict durability), and is
+aborted with localStorage put back if it refuses (a full store): a save is reported only when both hold it. At launch a
+localStorage copy that never received another window's write (a window that crashed between the two) is brought up to the
+head. A reset removes the heads with everything else.
+
+**Only what this window changed (mergeIdLists3).** A window knows the text it last read or wrote. While the stored text is
+still that, it writes its copy exactly as 10.105 did. When another window has written since, the records this window added,
+changed or removed (by id) are applied to what is stored and nothing else is touched: two workouts saved in two windows are
+both kept, an edit beside another window's new workout keeps both. Never decided silently, nothing written, the athlete asked
+or told: the same workout changed differently in both (`edited` — the editor's own question, "This workout changed since you
+opened it. Replace it with your edits?"); a workout changed here but removed there (`deleted` — not brought back, said); a
+workout removed here but changed there (`changed` — asked again with the other change shown); a different record under an id
+just added (`id`); the same session finished in two windows (`finished`, one start time — saved once, said, no draft put back).
+A stored history that is not a list is never written over (`unreadable`).
+
+**One window has the workout open.** The workout in progress is one draft. The window that opens it holds a Web Lock
+(`navigator.locks`, released by the browser if that window closes or crashes); another window asked to resume it says where it
+is and offers to continue it here, which takes the lock (`steal`) and closes it there without that window writing again
+(it is told when next seen). Starting another workout or discarding it while it is open elsewhere is refused with a word.
+Finish keeps the lock until its save is decided. A browser without Web Locks behaves as 10.105, with the `finished` check
+still made at the write.
+
+**A restore writes only over what it read.** An import writes the history, cardio and programs through the same step, each
+only over exactly what it read; another window that wrote meanwhile stops the import, which puts back what it wrote (through
+the same step) and says nothing was imported. Tried again, it merges by id exactly as before (D94 rules unchanged).
+
+**Programs (D181 kept).** D181's refusal (a change decided on programs no longer stored writes nothing) is now made inside the
+step too, closing the moment between its check and its write; a refusal there reads as D181's.
+
+**Found on the way.** The builder's finish (`pbCommit`) did not wait for its draft to be cleared before closing, so a slower
+program write let the close write the draft straight back (E139, closed: awaited).
+
+**Browsers.** IndexedDB transactions: every supported browser, including iOS Safari as an installed app. Web Locks: Safari
+15.4+, Chrome 69+, Firefox 96+. Where IndexedDB cannot be opened, or the store is not localStorage (the artifact store), the
+same decision is made on a synchronous read just before the write (one step within a window, not across windows); the
+installed iPhone app runs one window. Every open window must run 10.106 or later: a tab still running an older LOOP writes the
+history whole (E141). Only Chromium (Edge) was driven: WebKit was not run.
+
+**Unchanged.** XP, the Session Score, records, mastery, coaching (D49, D125), program adherence, Weekly Review, volume,
+measurements, Friends, workout dates and identities, D179A's ticked-set saving, D180's week owners, D181's program adoption,
+D180.5's guards, the stylesheet and markup, every data key and the schema; no migration, and no stored workout is rewritten.
+Other stores are still written whole per window (E138, recorded with their weight). Contract 308 holds it; the two-window
+browser rig is `qa/d182-windows.js`.

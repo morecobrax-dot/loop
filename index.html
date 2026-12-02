@@ -18302,6 +18302,204 @@ const LOOPStore = (function(){
 })();
 
 /* =========================================================
+   ONE WORKOUT HISTORY IN EVERY WINDOW  (Phase D182)
+   ---------------------------------------------------------
+   LOOP holds the athlete's history in memory and wrote it back whole. Two windows of LOOP on one device (two browser
+   tabs, or a tab beside the installed app on a computer) each held a copy: when both saved a workout, both said so, and
+   the second write replaced the first, so one workout was gone (E136). Reading the stored copy again before writing does
+   not fix that by itself, because the read and the write are two steps another window can step between, and each
+   window's copy of localStorage can lag another window's write by a moment.
+
+   ONE WRITE AT A TIME, ACROSS EVERY WINDOW. Each write is decided and made inside one IndexedDB read-write transaction
+   on a single record (the store's head: its text and a write count, `seq`). The browser runs such transactions one at a
+   time for every window of the origin, and reads inside one see every transaction committed before it, so no window can
+   decide on a copy another window has since replaced. localStorage keeps the history exactly as before, written in the
+   same step with its write count beside it (key + STORE_COMMIT.mark): a window whose localStorage copy is behind the
+   head (a count lower than the head's) decides on the head's text; a copy written outside this path (a restore, an
+   older version of LOOP in another tab) is newer than the head, and is what is decided on. The transaction is not
+   committed until localStorage has taken the write, and is aborted, with localStorage put back, if it refuses (a full
+   store): a save is reported only when both hold it.
+
+   A WINDOW CHANGES ONLY WHAT IT CHANGED. A window knows the text it last read or wrote (its base). When the stored text
+   is still its base, it writes its copy, exactly as before. When another window has written since, the records this
+   window added, changed or removed (base → its copy, by id) are applied to what is stored now and nothing else is
+   touched: two workouts saved in two windows are both kept. Two changes to the same workout, a change to a workout
+   removed elsewhere, and removing a workout changed elsewhere are never decided silently: nothing is written and the
+   athlete is asked or told (mergeIdLists3). Where IndexedDB cannot be opened (or the store is not localStorage), the
+   same decision is made on a synchronous read just before the write, which is all such a browser offers.
+   ========================================================= */
+const STORE_COMMIT = { db: null, opening: null, unavailable: false, mark: '@commit', name: 'loop-commit', heads: 'heads' };
+/* what is stored cannot be read without waiting (the artifact store): a writer then assumes nothing changed, as before */
+const STORE_UNKNOWN = { unknown: true };
+function storeCommitDb(){
+  if(STORE_COMMIT.db) return Promise.resolve(STORE_COMMIT.db);
+  if(STORE_COMMIT.unavailable) return Promise.resolve(null);
+  if(STORE_COMMIT.opening) return STORE_COMMIT.opening;
+  STORE_COMMIT.opening = new Promise(resolve => {
+    let rq = null, done = false;
+    const finish = db => { if(!done){ done = true; STORE_COMMIT.opening = null; resolve(db); } };
+    try{ rq = (typeof indexedDB !== 'undefined' && indexedDB) ? indexedDB.open(STORE_COMMIT.name, 1) : null; }catch(e){ rq = null; }
+    if(!rq){ STORE_COMMIT.unavailable = true; finish(null); return; }
+    /* an open the browser never answers (WebKit has had such a fault) costs this write its wait, not the session */
+    const slow = setTimeout(() => finish(null), 4000);
+    rq.onupgradeneeded = () => { try{ rq.result.createObjectStore(STORE_COMMIT.heads, { keyPath: 'key' }); }catch(e){} };
+    rq.onsuccess = () => {
+      clearTimeout(slow);
+      const db = rq.result;
+      db.onversionchange = () => { try{ db.close(); }catch(e){} if(STORE_COMMIT.db === db) STORE_COMMIT.db = null; };
+      db.onclose = () => { if(STORE_COMMIT.db === db) STORE_COMMIT.db = null; };
+      STORE_COMMIT.db = db; STORE_COMMIT.unavailable = false;
+      finish(db);
+    };
+    rq.onerror = () => { clearTimeout(slow); STORE_COMMIT.unavailable = true; finish(null); };
+  });
+  return STORE_COMMIT.opening;
+}
+/* Write one stored key as one step across every window. decide(stored) is given what is stored now (null when nothing
+   is, STORE_UNKNOWN when that cannot be known) and returns { text } to write (null removes it), or { refuse } to write
+   nothing. Resolves { ok, text, stored, decided } when written (or nothing needed writing), { ok:false, refused, reason }
+   when refused, { ok:false, error } when the device would not take it. opts.mirror: a localStorage copy that is behind
+   the head is brought up to it (boot). */
+async function storeCommit(key, decide, opts){
+  if(LOOPStore.backend() === 'local'){
+    let db = await storeCommitDb();
+    for(let attempt = 0; db && attempt < 2; attempt++){
+      const r = await storeCommitIdb(db, key, decide, opts || {});
+      if(r) return r;
+      STORE_COMMIT.db = null; db = await storeCommitDb();   // the connection had closed: open it again, once
+    }
+    if(db) return { ok:false, error:'commit' };
+  }
+  return storeCommitPlain(key, decide);
+}
+async function storeCommitPlain(key, decide){
+  let stored = STORE_UNKNOWN;
+  try{ const v = typeof LOOPStore.peek === 'function' ? LOOPStore.peek(key) : undefined; if(v !== undefined) stored = v; }catch(e){}
+  let d;
+  try{ d = decide(stored); }catch(e){ return { ok:false, error:'decide' }; }
+  if(!d || d.refuse) return { ok:false, refused:true, reason: d ? d.refuse : 'refused', decided: d, stored };
+  if(stored !== STORE_UNKNOWN && d.text === stored) return { ok:true, text: stored, stored, decided: d, unchanged:true };
+  const ok = d.text === null ? (await LOOPStore.remove(key)) === true : (await LOOPStore.set(key, d.text)) === true;
+  return ok ? { ok:true, text: d.text, stored, decided: d } : { ok:false, error:'write', stored };
+}
+function storeCommitIdb(db, key, decide, opts){
+  return new Promise(resolve => {
+    let tx;
+    try{ tx = db.transaction(STORE_COMMIT.heads, 'readwrite', { durability: 'strict' }); }
+    catch(e){ resolve(null); return; }
+    const LS = window.localStorage, K = 'loop_' + key, KS = K + STORE_COMMIT.mark;
+    let out = { ok:false, error:'commit' }, undo = null;
+    const heads = tx.objectStore(STORE_COMMIT.heads);
+    const rq = heads.get(key);
+    rq.onsuccess = () => {
+      try{
+        const rec = rq.result || null;
+        const lsText = LS.getItem(K), lsSeqRaw = LS.getItem(KS);
+        const lsSeq = parseInt(lsSeqRaw, 10) || 0, recSeq = rec && typeof rec.seq === 'number' ? rec.seq : 0;
+        /* this window's localStorage copy is behind the head: another window wrote and it has not arrived here yet */
+        const behind = !!rec && lsSeq < recSeq;
+        const stored = behind ? (rec.text === undefined ? null : rec.text) : lsText;
+        const d = decide(stored);
+        if(!d || d.refuse){ out = { ok:false, refused:true, reason: d ? d.refuse : 'refused', decided: d, stored }; tx.abort(); return; }
+        if(d.text === stored){
+          if(behind && opts.mirror){
+            undo = { text: lsText, seq: lsSeqRaw };
+            if(stored === null) LS.removeItem(K); else LS.setItem(K, stored);
+            LS.setItem(KS, String(recSeq));
+          }
+          out = { ok:true, text: stored, stored, decided: d, unchanged:true };
+          return;
+        }
+        const seq = Math.max(recSeq, lsSeq) + 1;
+        undo = { text: lsText, seq: lsSeqRaw };
+        if(d.text === null) LS.removeItem(K); else LS.setItem(K, d.text);   // a full store throws here: nothing is committed
+        LS.setItem(KS, String(seq));
+        heads.put({ key, seq, text: d.text });
+        out = { ok:true, text: d.text, stored, decided: d, seq };
+      }catch(e){ out = { ok:false, error:'write' }; try{ tx.abort(); }catch(err){} }
+    };
+    tx.oncomplete = () => resolve(out);
+    tx.onabort = () => {
+      if(undo){
+        try{ if(undo.text === null) LS.removeItem(K); else LS.setItem(K, undo.text); }catch(e){}
+        try{ if(undo.seq === null) LS.removeItem(KS); else LS.setItem(KS, undo.seq); }catch(e){}
+      }
+      resolve(out.ok ? { ok:false, error:'commit' } : out);
+    };
+  });
+}
+/* A reset removes the heads with everything else: they hold a copy of what it deletes. */
+async function clearStoreCommits(){
+  try{ ['workoutLog', 'cardioLog', 'programs'].forEach(k => { try{ window.localStorage.removeItem('loop_' + k + STORE_COMMIT.mark); }catch(e){} }); }catch(e){}
+  try{
+    const db = await storeCommitDb();
+    if(!db) return;
+    await new Promise(r => { try{ const tx = db.transaction(STORE_COMMIT.heads, 'readwrite'); tx.objectStore(STORE_COMMIT.heads).clear(); tx.oncomplete = tx.onabort = () => r(); }catch(e){ r(); } });
+  }catch(e){}
+}
+/* A record's id, as the stores key them. */
+function idListKey(x){ return (x && x.id !== undefined && x.id !== null) ? String(x.id) : null; }
+/* What this window changed in one list of records with ids (its base → its copy), applied to what is stored now. Only
+   the records it added, changed or removed are touched; every other record is as stored. Returns { list }, or
+   { conflict, id } with nothing decided: 'edited' (changed here and elsewhere), 'deleted' (changed here, removed
+   elsewhere), 'changed' (removed here, changed elsewhere), 'id' (added here, a different record with that id stored),
+   'finished' (added here, the same session already stored: opts.sameSession). */
+function mergeIdLists3(base, mine, theirs, opts){
+  const J = x => JSON.stringify(x);
+  const index = list => { const m = new Map(); (list || []).forEach(x => { const k = idListKey(x); if(k !== null && !m.has(k)) m.set(k, x); }); return m; };
+  const B = index(base), M = index(mine), T = index(theirs);
+  const out = (theirs || []).slice();
+  const at = new Map();
+  out.forEach((x, i) => { const k = idListKey(x); if(k !== null && !at.has(k)) at.set(k, i); });
+  const same = opts && typeof opts.sameSession === 'function' ? opts.sameSession : null;
+  for(const [k, m] of M){
+    const b = B.get(k), t = T.get(k);
+    if(b === undefined){
+      if(t !== undefined){ if(J(t) === J(m)){ out[at.get(k)] = m; continue; } return { conflict:'id', id:k }; }
+      if(same){
+        const dup = (theirs || []).find(x => { const xk = idListKey(x); return xk !== null && xk !== k && !B.has(xk) && same(x, m); });
+        if(dup) return { conflict:'finished', id:k, other: idListKey(dup) };
+      }
+      out.push(m);
+      continue;
+    }
+    const jb = J(b), jm = J(m);
+    if(jb === jm) continue;
+    if(t === undefined) return { conflict:'deleted', id:k };
+    const jt = J(t);
+    if(jt === jb || jt === jm){ out[at.get(k)] = m; continue; }
+    return { conflict:'edited', id:k };
+  }
+  const drop = new Set();
+  for(const [k, b] of B){
+    if(M.has(k)) continue;
+    const t = T.get(k);
+    if(t === undefined) continue;
+    if(J(t) !== J(b)) return { conflict:'changed', id:k };
+    drop.add(k);
+  }
+  return { list: drop.size ? out.filter(x => !drop.has(idListKey(x))) : out };
+}
+/* A stored list as the loaders read it: absent is empty; anything but a list cannot be decided on. */
+function idListParse(text){
+  if(text === null || text === undefined || text === '' || text === 'null') return [];
+  try{ const v = JSON.parse(text); return Array.isArray(v) ? v : null; }catch(e){ return null; }
+}
+/* The one decision for a list store: written as before while the stored text is still this window's base; otherwise
+   this window's changes, applied to what is stored. */
+function idListDecide(stored, base, mine, mineText, opts){
+  if(stored === STORE_UNKNOWN || base === undefined || stored === base) return { text: mineText };
+  const theirs = idListParse(stored);
+  if(theirs === null) return { refuse:'unreadable' };
+  const b = idListParse(base);
+  const m = mergeIdLists3(b || [], mine, theirs, opts);
+  if(m.conflict) return { refuse: m.conflict, id: m.id };
+  return { text: JSON.stringify(m.list), list: m.list };
+}
+/* Two saves of one workout: the same session, started once (its draft's start), finished in two windows. */
+function sameWorkoutSession(a, b){ return !!(a && b && a.startedAt && b.startedAt && a.startedAt === b.startedAt); }
+
+/* =========================================================
    DATA SCHEMA VERSIONING & MIGRATION
    ---------------------------------------------------------
    Bump DATA_SCHEMA_VERSION only when the SHAPE of stored data
@@ -18773,8 +18971,18 @@ async function restoreBackupData(entries){
      returning false and never throws, so before D94 a full store took half an
      import and LOOP called it complete. The first refusal stops the rest. */
   const touched = [];
-  let error = null;
+  const committed = new Map();
+  let error = null, elsewhere = false;   // D182 — refused because another window had written
   for(const [k, v] of prep.writes){
+    /* D182 — the history, cardio and programs are written one step at a time across windows, and only over exactly what
+       this import read: another window that wrote meanwhile stops the import rather than being written over */
+    if(STORE_COMMIT_KEYS.indexOf(k) !== -1){
+      const was = prep.prior.get(k);
+      const r = await storeCommit(k, stored => importDecide(stored, was, v));
+      if(!r.ok){ error = IMPORT_ERROR.RESTORE; if(r.refused) elsewhere = true; break; }
+      touched.push(k); committed.set(k, v);
+      continue;
+    }
     touched.push(k);
     if((await LOOPStore.set(k, v)) !== true){ error = IMPORT_ERROR.RESTORE; break; }
   }
@@ -18788,10 +18996,12 @@ async function restoreBackupData(entries){
        it is read. Only when every key the import touched reads back as it was
        is it called a success; then the safety copy has nothing left to protect
        and goes too. If it cannot be proven, the copy stays and LOOP says so. */
-    await restoreBackup('preimport', touched);
+    await restoreBackup('preimport', touched.filter(k => !committed.has(k)));
+    /* D182 — and what it committed is put back the same way, only where nothing has been written over it since */
+    for(const [k, v] of committed){ try{ await storeCommit(k, stored => importDecide(stored, v, prep.prior.get(k))); }catch(e){} }
     const restored = await storeHolds(new Map(touched.map(k => [k, prep.prior.get(k)])));
     if(restored){ try{ await LOOPStore.remove(BACKUP_PREFIX + 'preimport'); }catch(e){} }
-    return { ok:false, error, restored };
+    return elsewhere ? { ok:false, error, restored, reason:'elsewhere' } : { ok:false, error, restored };
   }
   /* D88 — the import succeeded, so the safety copy has nothing left to undo.
      It was never removed before, which left a second verbatim copy of every
@@ -18799,6 +19009,14 @@ async function restoreBackupData(entries){
      device whose fullness is what makes a refused write possible at all. */
   try{ await LOOPStore.remove(BACKUP_PREFIX + 'preimport'); }catch(e){}
   return { ok:true, summary: prep.summary, written: touched.length };
+}
+
+/* D182 — the keys written through storeCommit, and an import's (or its undo's) one decision for each: written only over
+   exactly what was read. */
+const STORE_COMMIT_KEYS = ['workoutLog', 'cardioLog', 'programs'];
+function importDecide(stored, was, next){
+  const same = stored === STORE_UNKNOWN || stored === was || ((stored === null || stored === 'null') && (was === null || was === 'null'));
+  return same ? { text: next } : { refuse:'elsewhere' };
 }
 
 /* One short sentence for each way an import stops. None reads as a success,
@@ -18813,6 +19031,7 @@ function importFailureCopy(r){
     case IMPORT_ERROR.VERIFY:
       if(r.reason === 'device') return "LOOP couldn't read the history already on this device, so it didn't import over it. Nothing was changed.";
       if(!r.restored) return "The import couldn't be finished, and LOOP couldn't confirm your data was put back exactly as it was. Check your history before logging anything else.";
+      if(r.reason === 'elsewhere') return "Your history changed in another LOOP window while this backup was being imported, so nothing was imported and your data is as it was. Try the import again.";
       return r.error === IMPORT_ERROR.VERIFY
         ? "LOOP couldn't confirm the import saved correctly, so it put your data back exactly as it was. Nothing was lost."
         : "The import couldn't be saved on this device, so LOOP put your data back exactly as it was. Nothing was lost. Free up some space and try again.";
@@ -23913,6 +24132,29 @@ const LOOP_UPDATES = [
     changes: [
       'Your programs, schedules, logged workouts, records and XP are unchanged'
     ]
+  },
+  {
+    id: 'v10-106',
+    version: 'LOOP 10.106',
+    title: 'One Workout History',
+    date: '2026-12-01',
+    swVersion: 'loop-v283',
+    summary: 'A workout you save stays saved, even with LOOP open in more than one window on the same device.',
+    newFeatures: [],
+    improvements: [
+      'A workout in progress is open in one window at a time: another window offers to continue it there instead'
+    ],
+    bugFixes: [
+      'With LOOP open in two windows, a workout saved in each is kept: one no longer replaces the other',
+      'The same workout changed in two windows is not decided for you: LOOP asks whether to replace the other change',
+      'A workout deleted in one window is not brought back by saving it from another, and one changed in another window is not deleted without asking',
+      'A workout finished in two windows is saved once, and the second window says it was already finished',
+      'Cardio sessions and activities saved in two windows are both kept',
+      'Restoring a backup while another window saves a workout no longer writes over that workout'
+    ],
+    changes: [
+      'Your workouts, records, XP and programs are unchanged'
+    ]
   }
 ];
 
@@ -27130,6 +27372,7 @@ async function boot(){
      loadCardioLog and loadReadiness already treat theirs. */
   try{
     const l = await LOOPStore.get('workoutLog');
+    _logRaw = (l && typeof l.value === 'string') ? l.value : null;   // D182 — what this window last read
     if(l && l.value){
       const parsed = JSON.parse(l.value);
       if(Array.isArray(parsed)) workoutLog = parsed;
@@ -27222,6 +27465,8 @@ async function boot(){
   /* One observer owns the background lock for every overlay, including any
      restored during boot. */
   initPageIsolation();
+  /* D182 — a write another window made that this window's localStorage copy never received is taken from the head */
+  try{ setTimeout(() => { reconcileStoreMirrors(); }, 0); }catch(e){}
   /* D80A — opened from an invite link: show it, now that the app is on screen. */
   try{ if(socialInviteArrived) openSocial(); }catch(e){}
   try{
@@ -27669,6 +27914,66 @@ async function persistPlanData(){
      ignores the answer, exactly as before. */
   try{ return await LOOPStore.set('planData:' + selectedPlanId, JSON.stringify(planData)); }catch(e){ return false; }
 }
+/* D182 (E136) — the history, written one step at a time across every window (storeCommit), with only this window's own
+   changes applied to what is stored (idListDecide). */
+let _logRaw;                // the stored history as this window last read or wrote it; undefined until read
+let _logRefusal = null;     // why the last history write was refused ('edited', 'deleted', 'changed', 'finished', 'id', 'unreadable'), else null
+let _logWriting = 0;        // history writes in flight in this window
+function historyDecide(stored, base, mine, mineText){ return idListDecide(stored, base, mine, mineText, { sameSession: sameWorkoutSession }); }
+function invalidateHistoryCaches(){
+  invalidateSortedLogCache(); invalidateXPTimelineCache(); invalidateConsistencyCache(); invalidateCapabilityCache();
+  invalidateContextCache(); invalidateRecoveryCache(); invalidateShadowCache();
+  try{ invalidateProgramCache(); }catch(e){}
+}
+/* What a write that was decided while this window's copy was not what is stored hands back: the records stored, with
+   anything this window added since the write began (current, not in its snapshot) kept on top. */
+function idListAfterMerge(snapshot, list, current){
+  const had = new Set(), now = new Set();
+  snapshot.forEach(x => { const k = idListKey(x); if(k !== null) had.add(k); });
+  list.forEach(x => { const k = idListKey(x); if(k !== null) now.add(k); });
+  const extra = (current || []).filter(x => { const k = idListKey(x); return k !== null && !had.has(k) && !now.has(k); });
+  return list.concat(extra);
+}
+let _dayDetailId = null;    // the workout an open day sheet shows
+function historyStoredNow(){ try{ return typeof LOOPStore.peek === 'function' ? LOOPStore.peek('workoutLog') : undefined; }catch(e){ return undefined; } }
+function adoptStoredHistory(){
+  const raw = historyStoredNow();
+  if(raw === undefined) return false;
+  const next = idListParse(raw);
+  if(next === null) return false;   // unreadable: this window keeps what it has, as boot does
+  workoutLog = next;
+  _logRaw = raw;
+  invalidateHistoryCaches();
+  return true;
+}
+/* Every screen that shows the history: the tabs (renderAll), and a workout's sheet left open over them. A workout
+   removed elsewhere closes its sheet; one changed elsewhere is drawn as it is now. An open editor is the athlete's
+   work and is left alone: its save asks first (saveWorkoutEdits). */
+function refreshHistoryViews(){
+  try{ renderAll(); }catch(e){}
+  try{
+    const dd = document.getElementById('dayDetailOverlay');
+    if(dd && dd.classList.contains('open') && _dayDetailId != null){
+      if(workoutLog.some(l => l.id === _dayDetailId)) openDayDetail(_dayDetailId); else closeDayDetail();
+    }
+  }catch(e){}
+}
+let _historyRedrawQueued = false;
+function historyRedrawSoon(){
+  if(_historyRedrawQueued) return;
+  _historyRedrawQueued = true;
+  setTimeout(() => { _historyRedrawQueued = false; refreshHistoryViews(); }, 0);
+}
+/* Another window changed the history: take it and redraw (after this window's own write, if one is in flight). */
+function noticeHistoryElsewhere(){
+  if(_logWriting){ setTimeout(noticeHistoryElsewhere, 50); return false; }
+  if(_logRaw === undefined) return false;
+  const raw = historyStoredNow();
+  if(raw === undefined || raw === _logRaw) return false;
+  if(!adoptStoredHistory()) return false;
+  historyRedrawSoon();
+  return true;
+}
 async function persistLog(){
   invalidateSortedLogCache();
   invalidateXPTimelineCache();
@@ -27677,6 +27982,21 @@ async function persistLog(){
   invalidateContextCache();
   invalidateRecoveryCache();
   invalidateShadowCache();
+  _logRefusal = null;
+  const base = _logRaw, mine = workoutLog.slice(), mineText = JSON.stringify(mine);
+  _logWriting++;
+  let r;
+  try{ r = await storeCommit('workoutLog', stored => historyDecide(stored, base, mine, mineText)); }
+  catch(e){ r = { ok:false, error:'commit' }; }
+  finally{ _logWriting--; }
+  if(r && r.ok){
+    _logRaw = r.text;
+    /* another window had written: this window now holds what is stored (its own change in it) */
+    if(r.decided && r.decided.list){ workoutLog = idListAfterMerge(mine, r.decided.list, workoutLog); invalidateHistoryCaches(); historyRedrawSoon(); }
+    return true;
+  }
+  if(r && r.refused){ _logRefusal = r.reason || 'changed'; setTimeout(noticeHistoryElsewhere, 0); }
+  return false;
   /* D88 — LOOPStore.set() reports a refused write by RETURNING false; it never
      throws, so the catch below could never fire and this returned true for a
      write that never landed. persistCardioLog was corrected for exactly this in
@@ -27685,9 +28005,8 @@ async function persistLog(){
      draft, and clearing a draft writes four bytes, which still succeeds on the
      full store that just refused the log. The session ended up in neither place.
      Both rollbacks written against this result (saveLog, saveWorkoutEdits) were
-     unreachable code until this line passed the store's answer through. */
-  try{ return (await LOOPStore.set('workoutLog', JSON.stringify(workoutLog))) === true; }
-  catch(e){ return false; }
+     unreachable code until this line passed the store's answer through.
+     D182 — the store's answer is storeCommit's, which reports a write only when it landed. */
 }
 
 async function loadSchedule(id){
@@ -29191,6 +29510,7 @@ function resetAllData(){
     for(const k of keys){
       try{ await LOOPStore.remove(k); }catch(e){}
     }
+    await clearStoreCommits();   // D182 — the heads hold a copy of the history this deletes
     location.reload();
   })();
 }
@@ -33508,6 +33828,7 @@ function resolveCardioActivity(name){
 async function loadCardioLog(){
   try{
     const r = await LOOPStore.get(CARDIO_KEY);
+    _cardioRaw = (r && typeof r.value === 'string') ? r.value : null;   // D182 — what this window last read
     if(r && r.value){
       const parsed = JSON.parse(r.value);
       if(Array.isArray(parsed)) cardioLog = parsed;
@@ -33524,9 +33845,64 @@ async function persistCardioLog(){
      throws. This returned true regardless, so a write refused by a full
      store told the athlete their session was saved, and every rollback
      written against this result was unreachable. Every other persist in
-     LOOP passes the store's answer through; this one now does too. */
-  try{ return (await LOOPStore.set(CARDIO_KEY, JSON.stringify(cardioLog))) === true; }
-  catch(e){ return false; }
+     LOOP passes the store's answer through; this one now does too.
+     D182 — cardio sessions and activities are history too: written one step at a time across windows, with only this
+     window's own changes applied to what is stored, as workouts are (persistLog). */
+  _cardioRefusal = null;
+  const base = _cardioRaw, mine = cardioLog.slice(), mineText = JSON.stringify(mine);
+  _cardioWriting++;
+  let r;
+  try{ r = await storeCommit(CARDIO_KEY, stored => idListDecide(stored, base, mine, mineText)); }
+  catch(e){ r = { ok:false, error:'commit' }; }
+  finally{ _cardioWriting--; }
+  if(r && r.ok){
+    _cardioRaw = r.text;
+    if(r.decided && r.decided.list){ cardioLog = idListAfterMerge(mine, r.decided.list, cardioLog); invalidateCardioCache(); historyRedrawSoon(); }
+    return true;
+  }
+  if(r && r.refused){ _cardioRefusal = r.reason || 'changed'; setTimeout(noticeCardioElsewhere, 0); }
+  return false;
+}
+let _cardioRaw;             // D182 — the stored cardio log as this window last read or wrote it
+let _cardioRefusal = null;
+let _cardioWriting = 0;
+function noticeCardioElsewhere(){
+  if(_cardioWriting){ setTimeout(noticeCardioElsewhere, 50); return false; }
+  if(_cardioRaw === undefined) return false;
+  let raw;
+  try{ raw = typeof LOOPStore.peek === 'function' ? LOOPStore.peek(CARDIO_KEY) : undefined; }catch(e){ raw = undefined; }
+  if(raw === undefined || raw === _cardioRaw) return false;
+  const next = idListParse(raw);
+  if(next === null) return false;
+  cardioLog = next;
+  _cardioRaw = raw;
+  invalidateCardioCache();
+  historyRedrawSoon();
+  return true;
+}
+/* D182 — at launch: a localStorage copy that never received a write another window made (the head is ahead of it) is
+   brought up to the head, and this window takes it. */
+async function reconcileStoreMirrors(){
+  if(LOOPStore.backend() !== 'local') return;
+  if(!(await storeCommitDb())) return;
+  for(const k of STORE_COMMIT_KEYS){ try{ await storeCommit(k, stored => ({ text: stored }), { mirror:true }); }catch(e){} }
+  try{ noticeHistoryElsewhere(); }catch(e){}
+  try{ noticeCardioElsewhere(); }catch(e){}
+  try{ noticeProgramsElsewhere(); }catch(e){}
+}
+/* D182 — another window wrote: the history, cardio or the open workout's draft (D181 listens for the programs). A
+   window returning to view checks the same. */
+function noticeStoresElsewhere(e){
+  const k = e ? e.key : null;
+  if(k === null || k === 'loop_workoutLog') noticeHistoryElsewhere();
+  if(k === null || k === 'loop_' + CARDIO_KEY) noticeCardioElsewhere();
+  if(k === null || k === 'loop_activeWorkoutDraft') noticeDraftElsewhere();
+}
+if(typeof window !== 'undefined' && window.addEventListener){
+  window.addEventListener('storage', e => { try{ noticeStoresElsewhere(e); }catch(err){} });
+}
+if(typeof document !== 'undefined' && document.addEventListener){
+  document.addEventListener('visibilitychange', () => { try{ if(document.visibilityState === 'visible') noticeStoresElsewhere(null); }catch(e){} });
 }
 
 function sortedCardio(){
@@ -38675,7 +39051,7 @@ async function weekCommit(monday, change, opts){
     return { ok:true, errors:[], program:q };
   });
   invalidateProgramCache();
-  return (r && r.ok) ? { ok:true } : { ok:false, reason:'save' };
+  return (r && r.ok) ? { ok:true } : { ok:false, reason: _programsRefusedElsewhere ? 'elsewhere' : 'save' };   // D182 — refused at the write
 }
 /* Two days of one week exchange what they hold, this week only. Swapping back removes the change rather than
    stacking a second one, so a week moved and moved back is a week with no changes. */
@@ -43308,6 +43684,7 @@ function shiftHistoryMonth(delta){
 function openDayDetail(entryId){
   const entry = workoutLog.find(l => l.id === entryId);
   if(!entry) return;
+  _dayDetailId = entry.id;   // D182 — so a change made in another window redraws it (refreshHistoryViews)
   /* D176 — records only in the callout; a lift logged for the first time is a baseline (D157), named beneath it */
   const prNames = [], firstNames = [];
   try{ prEventsForEntryOrdered(entry).forEach(ev => (prIsBaseline(ev) ? firstNames : prNames).push(ev.exerciseName)); }catch(e){}
@@ -43867,6 +44244,18 @@ function saveWorkoutEdits(btn){
       invalidateXPTimelineCache();
       invalidateConsistencyCache();
       if(btn) btn.disabled = false;
+      /* D182 — another window changed or deleted this workout first. Changed: it is taken, and the athlete chooses, as
+         for any workout changed since the editor opened (the question above). Deleted: nothing is brought back. */
+      if((_logRefusal === 'edited' || _logRefusal === 'deleted') && adoptStoredHistory()){
+        historyRedrawSoon();
+        if(_logRefusal === 'deleted' || !workoutLog.some(l => l.id === st.id)){
+          alert("This workout was deleted in another LOOP window, so your changes weren't saved.");
+          closeWorkoutEditor(true);
+          return;
+        }
+        saveWorkoutEdits(btn);
+        return;
+      }
       alert("Couldn't save your changes. This workout is unchanged.");
       return;
     }
@@ -54191,12 +54580,25 @@ async function loadPrograms(){
 }
 async function persistPrograms(){
   try{
-    const raw = JSON.stringify(programsStore);
-    const saved = await LOOPStore.set(PROGRAMS_KEY, raw);
-    if(saved === true) _programsRaw = raw;   // D181 — and what it last wrote
-    return saved;
+    const raw = JSON.stringify(programsStore), expected = _programsRaw;
+    /* D182 — written one step at a time across windows (storeCommit), and only over what this window last read: D181's
+       check, made where no other window can step between it and the write */
+    _programsWriteRefused = false;
+    const r = await storeCommit(PROGRAMS_KEY, stored => programsDecide(stored, expected, raw));
+    if(r && r.ok){ _programsRaw = r.text; return true; }   // D181 — and what it last wrote
+    if(r && r.refused) _programsWriteRefused = true;
+    return false;
   }
   catch(e){ return false; }
+}
+let _programsWriteRefused = false;   // D182 — the last program write found another window's programs stored
+function programsDecide(stored, expected, raw){
+  if(stored === STORE_UNKNOWN || expected === undefined || stored === expected) return { text: raw };
+  /* what D181 does: another window's programs, readable as loadPrograms reads them, refuse the write; a stored copy that
+     cannot be read is not taken, and is written over (adoptStoredPrograms) */
+  let readable = false;
+  try{ const p = stored ? JSON.parse(stored) : null; readable = !stored || !!(p && Array.isArray(p.programs)); }catch(e){ readable = false; }
+  return readable ? { refuse:'elsewhere' } : { text: raw };
 }
 
 /* =========================================================
@@ -54246,6 +54648,8 @@ async function commitProgramChange(apply){
   try{ saved = await persistPrograms(); }catch(e){ saved = false; }
   if(saved === true) return outcome;
   restore();
+  /* D182 — another window wrote between this window's check and its write: refused as D181 refuses, and shown as stored */
+  if(_programsWriteRefused && adoptStoredPrograms()){ _programsRefusedElsewhere = true; programsRedrawSoon(); }
   /* Both shapes, because the program mutators report `errors` (an array) and
      §106's block action reports `error` (a string). A refusal has to be legible
      to whichever one called. */
@@ -60337,8 +60741,10 @@ async function pbCommit(btn){
 
      pbEndDraft clears both the stored copy and the one in memory, because
      pbClose() persists on the way out and clearing only storage wrote the
-     draft straight back. */
-  pbEndDraft();
+     draft straight back.
+     D182 — awaited: the program write is now one step across windows (storeCommit), which takes longer than the
+     schedule sync below, so pbClose ran while the draft was still held and wrote it back. */
+  await pbEndDraft();
 
   /* The weekly schedule the rest of LOOP reads follows the program, so Today
      and This Week agree with what was just created without a second step. */
@@ -67498,6 +67904,105 @@ function scheduleDraftSave(){
   if(draftSaveTimer) clearTimeout(draftSaveTimer);
   draftSaveTimer = setTimeout(() => { draftSaveTimer = null; persistDraftNow(); }, 250);
 }
+/* =========================================================
+   ONE WINDOW HAS THE WORKOUT OPEN  (Phase D182)
+   ---------------------------------------------------------
+   The workout in progress is one draft, written whole by the window that has it open. Open in two windows, each wrote
+   its own sets over the other's, and finishing it in both logged it twice. Now one window has it open at a time: the
+   window that opens the workout holds a Web Lock (navigator.locks, which the browser releases if that window closes or
+   crashes); another window asked to resume it says where it is and offers to continue it here, which takes the lock
+   (steal) and closes it there without that window writing again; starting or discarding a workout while it is open
+   elsewhere is refused with a word. Finishing keeps the lock until the save is decided, and a session already saved in
+   another window is not saved twice (sameWorkoutSession, at the write). A browser without Web Locks behaves as before,
+   with that last check still made.
+   ========================================================= */
+const WORKOUT_WINDOW_LOCK = 'loop-workout-open';
+const WORKOUT_OPEN_ELSEWHERE = 'A workout is open in another LOOP window. Finish or close it there first.';
+const WORKOUT_TAKEN_ELSEWHERE = 'This workout was continued in another LOOP window, so it closed here. Nothing was lost.';
+const WORKOUT_FINISHED_ELSEWHERE = 'This workout was already finished in another LOOP window, so it wasn’t saved twice.';
+let _workoutLockRelease = null;   // releases this window's hold on the open workout
+let _workoutFinishing = false;    // a finish is being saved: the hold is kept until it is decided
+function workoutLocksAvailable(){
+  try{ return !!(typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function'); }catch(e){ return false; }
+}
+/* This window takes the open workout (steal: from another window). Resolves true when it holds it, or when the browser
+   has no locks (as before). */
+function claimWorkoutWindow(steal){
+  if(!workoutLocksAvailable() || _workoutLockRelease) return Promise.resolve(true);
+  return new Promise(resolve => {
+    let answered = false;
+    const answer = v => { if(!answered){ answered = true; resolve(v); } };
+    try{
+      navigator.locks.request(WORKOUT_WINDOW_LOCK, steal ? { steal:true } : { ifAvailable:true }, lock => {
+        if(!lock){ answer(false); return null; }
+        return new Promise(release => { _workoutLockRelease = release; answer(true); });
+      }).catch(() => {
+        /* another window took it while this one had it */
+        if(_workoutLockRelease){ _workoutLockRelease = null; workoutTakenElsewhere(); }
+        answer(false);
+      });
+    }catch(e){ answer(true); }
+  });
+}
+function releaseWorkoutWindow(){
+  const r = _workoutLockRelease;
+  _workoutLockRelease = null;
+  if(r){ try{ r(); }catch(e){} }
+}
+/* True when another window has the workout open now. */
+async function workoutOpenElsewhere(){
+  if(!workoutLocksAvailable() || _workoutLockRelease || typeof navigator.locks.query !== 'function') return false;
+  try{ const q = await navigator.locks.query(); return (q && q.held || []).some(l => l && l.name === WORKOUT_WINDOW_LOCK); }catch(e){ return false; }
+}
+/* Before this window opens a workout. Resuming offers to move it here; starting another is refused while it is open. */
+async function workoutWindowGate(resuming){
+  if(!(await workoutOpenElsewhere())) return true;
+  if(!resuming){ alert(WORKOUT_OPEN_ELSEWHERE); return false; }
+  if(!confirm('This workout is open in another LOOP window. Continue it here? It will close there.')) return false;
+  return claimWorkoutWindow(true);
+}
+/* Another window continued this workout: it closes here and writes nothing more. */
+function workoutTakenElsewhere(){
+  const ov = document.getElementById('logOverlay');
+  if(ov && ov.classList.contains('open')){
+    draftRestoring = true;
+    if(draftSaveTimer){ clearTimeout(draftSaveTimer); draftSaveTimer = null; }
+    try{ closeLogSheet(); }catch(e){} finally{ draftRestoring = false; }
+  }
+  sayWhenSeen(WORKOUT_TAKEN_ELSEWHERE);
+}
+/* A finish refused because the session is already in the history: this window lets it go, and the stored draft only if
+   it is still this one. */
+async function workoutFinishedElsewhere(startedAt){
+  let stored = null;
+  try{ stored = await loadActiveDraft(); }catch(e){ stored = null; }
+  if(stored && stored.startedAt && stored.startedAt === startedAt) await clearActiveDraft();
+  else {
+    pendingDraftStartedAt = null; pendingDraftId = null; pendingWorkoutOrigin = null; pendingWorkoutProgramId = null;
+    pendingWorkoutPhase = null; pendingWorkoutIdentity = null; pendingPlannedMinutes = null;
+    renderResumeBanner();
+  }
+  historyRedrawSoon();
+  alert(WORKOUT_FINISHED_ELSEWHERE);
+}
+/* The draft changed in another window: Today and Train show it as it is (unless this window has it open). */
+function noticeDraftElsewhere(){
+  const ov = document.getElementById('logOverlay');
+  if(ov && ov.classList.contains('open')) return;
+  renderResumeBanner();
+}
+/* A word for a window that may be in the background: said when it is next seen. */
+let _sayWhenSeen = null;
+function sayWhenSeen(words){
+  if(typeof document === 'undefined' || document.visibilityState !== 'hidden'){ setTimeout(() => alert(words), 0); return; }
+  if(_sayWhenSeen === null) document.addEventListener('visibilitychange', function seen(){
+    if(document.visibilityState === 'hidden') return;
+    document.removeEventListener('visibilitychange', seen);
+    const w = _sayWhenSeen; _sayWhenSeen = null;
+    if(w) setTimeout(() => alert(w), 0);
+  });
+  _sayWhenSeen = words;
+}
 async function clearActiveDraft(){
   if(draftSaveTimer){ clearTimeout(draftSaveTimer); draftSaveTimer = null; }
   pendingDraftStartedAt = null;
@@ -67635,12 +68140,14 @@ function restoreDraftToSheet(draft){
 }
 
 async function resumeActiveWorkout(){
+  if(!(await workoutWindowGate(true))) return;   // D182 — open in another window: continued here only if the athlete says so
   const draft = await loadActiveDraft();
-  if(!draft) { renderResumeBanner(); return; }
+  if(!draft) { releaseWorkoutWindow(); renderResumeBanner(); return; }
   restoreDraftToSheet(draft);
 }
 
 async function discardActiveWorkout(){
+  if(await workoutOpenElsewhere()){ alert('This workout is open in another LOOP window. Discard it there, or continue it here first.'); return; }   // D182
   /* D157 — the question names an unfinished workout from another day as that, with its day; what follows is unchanged */
   const staleInfo = activeDraftInfo && activeDraftInfo.stale ? activeDraftInfo : null;
   if(!confirm(staleInfo
@@ -68761,6 +69268,7 @@ function syncWorkoutShell(){
 }
 
 function openLogSheet(){
+  try{ claimWorkoutWindow(false); }catch(e){}   // D182 — this window has the workout open
   document.getElementById('logOverlay').classList.add('open');
   document.body.classList.add('page-locked');
   try{ syncWorkoutBottomMode(); }catch(e){}   // D142B — the bottom mode is read as the workout opens
@@ -68806,6 +69314,7 @@ function closeLogSheet(){
     workoutHistoryPushed = false;
     try{ history.back(); }catch(e){}
   }
+  if(!_workoutFinishing) releaseWorkoutWindow();   // D182 — its draft is written (above): another window may open it
 }
 
 /* P1 FIX: starting a workout used to silently overwrite an in-progress one.
@@ -68814,6 +69323,7 @@ function closeLogSheet(){
    lookup resolves. Both now require an explicit choice before anything is
    overwritten. Returns true if it's safe to proceed. */
 async function confirmOverwriteDraft(){
+  if(!(await workoutWindowGate(false))) return false;   // D182 — never over a workout open in another window
   const draft = await loadActiveDraft();
   if(!draft) return true;
   hasActiveDraftNow = true;
@@ -71387,6 +71897,7 @@ function saveLog(btn){
   // re-create the draft. draftSaveTimer is cleared so no queued write can fire later.
   draftRestoring = true;
   if(draftSaveTimer){ clearTimeout(draftSaveTimer); draftSaveTimer = null; }
+  _workoutFinishing = true;   // D182 — this window keeps the workout until the save is decided
   closeLogSheet();
   draftRestoring = false;
 
@@ -71394,8 +71905,10 @@ function saveLog(btn){
   // If that write fails, the entry is rolled back out of memory and the draft is
   // left fully intact so the user can retry without losing anything.
   persistLog().then(ok => {
+    _workoutFinishing = false;
     if(ok){
       clearActiveDraft();
+      releaseWorkoutWindow();
       // Today's time choice applied to today only — the next session starts
       // from the full planned workout again.
       selectedWorkoutMinutes = null;
@@ -71416,6 +71929,10 @@ function saveLog(btn){
       invalidateSortedLogCache();
       invalidateXPTimelineCache();
       invalidateConsistencyCache();
+      releaseWorkoutWindow();
+      /* D182 — the same session was already saved in another window: it is not saved twice, and its draft, already
+         released there, is not put back */
+      if(_logRefusal === 'finished'){ workoutFinishedElsewhere(newEntry.startedAt); return; }
       persistDraftNow();
       renderResumeBanner();
       alert("Couldn't save this workout. Nothing was lost — your workout is still in progress, so you can try finishing it again.");
@@ -71990,8 +72507,8 @@ function deleteJustLoggedWorkout(){
   }
 }
 
-function deleteLog(id){
-  if(!confirm("Delete this workout from your history? This can't be undone.")) return;
+function deleteLog(id, confirmed){
+  if(!confirmed && !confirm("Delete this workout from your history? This can't be undone.")) return;
   const before = workoutLog.slice();
   workoutLog = workoutLog.filter(l => l.id !== id);
   /* D88 — now that persistLog() reports the truth, honour it. Discarding it made
@@ -72004,6 +72521,12 @@ function deleteLog(id){
       invalidateSortedLogCache();
       invalidateXPTimelineCache();
       invalidateConsistencyCache();
+      /* D182 — another window changed this workout after it was shown here: it is taken, and the athlete decides again */
+      if(_logRefusal === 'changed' && adoptStoredHistory()){
+        refreshHistoryViews();
+        if(workoutLog.some(l => l.id === id) && confirm('This workout was changed in another LOOP window after it was shown here. Delete it anyway?')) deleteLog(id, true);
+        return;
+      }
       renderAll();
       alert("That didn't delete. Nothing was changed — try again.");
       return;

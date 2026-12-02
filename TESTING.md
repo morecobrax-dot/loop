@@ -227,6 +227,14 @@ Snapshot fields live in `SNAPSHOT_FIELDS` (harness). Add a field there and every
 
 `diffSnapshot(before, after, allowedToChange)` is the core primitive: it distinguishes **expected** changes from **violations**, so tests express intent rather than freezing every value forever.
 
+### Browser rigs (`qa/`)
+
+The suite runs LOOP in a Node vm with a stubbed DOM and one in-memory store, so it cannot open two windows on one origin.
+`qa/` holds real-browser rigs (Edge over the DevTools protocol) for what only a browser shows: since D182,
+`qa/d182-windows.js` drives two LOOP windows writing the history at once, conflicts through the editor, a restore beside a
+save, crashes mid-write, a full store, the open workout's one-window rule and more, at every size. See `qa/README.md`.
+They are Chromium only: nothing there is evidence about WebKit or a physical iPhone. Don't run them beside a full verify.
+
 ---
 
 ## Determinism
