@@ -24529,6 +24529,29 @@ const LOOP_UPDATES = [
     changes: [
       'Your workouts, records, XP and programs are unchanged'
     ]
+  },
+  {
+    id: 'v10-108',
+    version: 'LOOP 10.108',
+    title: 'Honest Assisted Lifts',
+    date: '2026-12-08',
+    swVersion: 'loop-v285',
+    summary: 'On an assisted lift, the number you log is help, not weight lifted. LOOP now treats it that way: needing less help is progress, and needing more is never a record.',
+    newFeatures: [],
+    improvements: [
+      'Assisted Pull-Up records are now “Less assistance” (you did as many reps or more with less help) and “Rep PR” (more reps with the same help)',
+      'Exercise Detail compares your last two assisted sessions in plain words, for example “Matched 8 reps with 5 lb less assistance than last time”, and shows your least assistance so far',
+      'Last time, the workout summary, Progress and All exercises show an assisted lift’s number as assistance, such as “55 lb assist × 8”'
+    ],
+    bugFixes: [
+      'Using more help on an assisted lift no longer counts as a weight record, a heavier best or more volume lifted',
+      'Assisted lifts no longer add their help to your training volume',
+      'An objective is no longer completed by a workout that didn’t finish saving'
+    ],
+    changes: [
+      'XP and levels you’ve already earned are kept exactly as they are; the new assisted records earn XP from this version on',
+      'Your workouts, other lifts’ records, coaching and programs are unchanged'
+    ]
   }
 ];
 
@@ -28569,6 +28592,7 @@ async function persistLog(){
   finally{ _logWriting--; }
   if(r && r.ok){
     _logRaw = r.text;
+    _historyConfirmed = true;   // D184 (E144) — decided on the head: this window's history is the committed one
     /* another window had written: this window now holds what is stored (its own change in it) */
     if(r.decided && r.decided.list){ workoutLog = idListAfterMerge(mine, r.decided.list, workoutLog); invalidateHistoryCaches(); historyRedrawSoon(); }
     return true;
@@ -31018,6 +31042,104 @@ function assistedProgressionAnswer(name){
       : 'Your sets are recorded. LOOP doesn’t suggest changes for assisted lifts yet.' };
 }
 
+/* =========================================================
+   WHAT AN ASSISTED LIFT'S RECORDS ARE  (Phase D184 — E76)
+   ---------------------------------------------------------
+   On LOOP's Assisted Pull-Up the number logged is counterweight: help. More of it is an easier set, so every record
+   that read it as load — a heavier "Weight PR", an estimated 1RM, pounds × reps volume — pointed the wrong way. D152
+   stopped the coach from suggesting more help; the records, their XP, the strength figures and the volume still read
+   help as load. Here an assisted lift (exerciseLoadMeaning) is judged by what its number means:
+     · counterweight (the drawing confirms the machine): LESS ASSISTANCE is a record when it is a help level not used
+       before and less than any earlier set managed for at least as many reps (so fewer reps at less help is only a
+       record when nothing before managed that many reps with so little help; when nothing before managed as many reps,
+       less help than every earlier set), and its first session is the baseline;
+     · either kind: MORE REPS AT THE SAME NUMBER is a record (more reps at a setting already used is better whatever
+       the number means);
+     · nothing else: no heavier-is-better record, no estimated 1RM, no volume record. A number whose meaning is not
+       confirmed (another assisted name) gets only the same-setting record: unknown stays unknown.
+   No effective load (bodyweight minus assistance) is estimated: no workout records the athlete's bodyweight on the day,
+   and today's bodyweight is never put in an older workout's place.
+
+   REWARDS ARE FORWARD-ONLY (as D173's rule 2). A row saved from 10.108 on records `recordRule: 3`; only such rows are
+   paid under these rules. Every earlier row is paid exactly as it was — by the load rules, from a running best fed by
+   earlier rows alone — so lifetime XP, level, rank and milestones are what they were, and stay so whatever is logged
+   later or dated earlier. What the athlete is SHOWN is the truth for every row: records, Personal Best Timeline,
+   summaries and Progress read these rules for the whole history. The editor keeps the stamp and never adds it.
+   ========================================================= */
+const RECORD_RULE_ASSISTED = 3;
+function performanceAssistRule(rows){ return !!rows && rows.length > 0 && rows.every(r => r && r.recordRule === RECORD_RULE_ASSISTED); }
+/* Every performed set's help and reps: a number of pounds (0 is none), real reps. A set with no number (BW, blank) says
+   nothing about its help and is left out. */
+function assistedPointsOf(sets){
+  const out = [];
+  (sets || []).forEach(s => {
+    if(!s || !isPerformanceSet(s)) return;
+    const r = performedReps(s.reps), a = performedLoad(s.weight);
+    if(r === null || r <= 0 || a === null || a < 0) return;
+    out.push({ a, r });
+  });
+  return out;
+}
+function assistedBests(){ return { pts: [], at: Object.create(null) }; }
+/* One session's records against every earlier one (`st`), then the session joins them. Hits, best first. */
+function assistedRecordHits(st, meaning, sets){
+  const pts = assistedPointsOf(sets), hits = [];
+  if(!pts.length) return hits;
+  if(meaning === 'counterweight'){
+    if(!st.pts.length){
+      const b = pts.slice().sort((x, y) => x.a - y.a || y.r - x.r)[0];
+      hits.push({ type: 'assist_least', prev: null, next: b.a, reps: b.r });
+    } else {
+      let best = null;
+      pts.forEach(p => {
+        if(st.at[String(p.a)] !== undefined) return;   // a help level already used: more reps there is a rep record, below
+        let least = null;
+        st.pts.forEach(q => { if(q.r >= p.r && (least === null || q.a < least)) least = q.a; });
+        /* nothing earlier managed as many reps: less help than every earlier set is still less help (and more reps) */
+        if(least === null) st.pts.forEach(q => { if(least === null || q.a < least) least = q.a; });
+        if(least === null || !(p.a < least)) return;
+        const gain = least - p.a;
+        if(!best || gain > best.gain || (gain === best.gain && p.r > best.reps)) best = { type: 'assist_least', prev: least, next: p.a, reps: p.r, gain };
+      });
+      if(best){ delete best.gain; hits.push(best); }
+    }
+  }
+  let more = null;
+  pts.forEach(p => {
+    const had = st.at[String(p.a)];
+    if(had === undefined || !(p.r > had)) return;
+    if(!more || p.r - had > more.next - more.prev) more = { type: 'reps_at_assist', assist: p.a, prev: had, next: p.r };
+  });
+  if(more) hits.push(more);
+  pts.forEach(p => { const k = String(p.a); if(st.at[k] === undefined || p.r > st.at[k]) st.at[k] = p.r; st.pts.push(p); });
+  return hits;
+}
+/* A counterweight lift's best: the least help and the reps it was done for (the newest less-assistance record), or null. */
+function assistedLeastOf(events){
+  for(const ev of (events || [])){ const h = (ev.hits || []).find(x => x && x.type === 'assist_least'); if(h) return { a: h.next, r: h.reps, date: ev.date }; }
+  return null;
+}
+/* How the last session compares with the one before it, in plain words, or null when there is nothing to compare. */
+function assistedChangeWords(meaning, prevSets, lastSets){
+  const best = sets => { const p = assistedPointsOf(sets); return p.length ? p.slice().sort((x, y) => x.a - y.a || y.r - x.r)[0] : null; };
+  const a = best(prevSets), b = best(lastSets);
+  if(!a || !b) return null;
+  const lb = n => exdNum(n) + ' lb', reps = n => n + ' ' + (n === 1 ? 'rep' : 'reps');
+  const dr = b.r - a.r;
+  if(b.a === a.a){
+    const pre = meaning === 'counterweight' ? 'Same assistance as last time' : 'Same setting as last time';
+    return dr > 0 ? pre + ', ' + reps(dr) + ' more' : dr < 0 ? pre + ', ' + reps(-dr) + ' fewer' : pre + ', same reps';
+  }
+  if(meaning !== 'counterweight') return 'A different setting from last time — not compared';
+  if(b.a < a.a){
+    const d = lb(a.a - b.a);
+    return dr === 0 ? 'Matched ' + reps(b.r) + ' with ' + d + ' less assistance than last time'
+      : dr > 0 ? d + ' less assistance than last time, and ' + reps(dr) + ' more'
+      : d + ' less assistance than last time, with fewer reps — not directly comparable';
+  }
+  return lb(b.a - a.a) + ' more assistance than last time';
+}
+
 /* What every screen asks. The engine's answer, then the phase policy. */
 /* D152 (E76) — an assisted lift gets the assisted answer instead: D49 is never asked to read help as load. */
 function progressionFor(exerciseName, templateReps, templateRecommended, dateStr){
@@ -31718,13 +31840,17 @@ function getPreviousSets(exerciseName){
 function lastTimeHtml(exerciseName){
   const prev = getPreviousSets(exerciseName);
   if(!prev) return '';
+  let assistedLast = null;
+  try{ assistedLast = exerciseLoadMeaning(exerciseName); }catch(e){ assistedLast = null; }
   const chips = prev.sets.map(s => {
     const w = prev.bodyweight ? 'BW' : (s.weight || '—');
     /* D125 — every set is still shown, and a warm-up says so with the badge the
        history uses, so 135 × 6 before 205 × 6 can no longer read as work. */
     const warm = setTypeOf(s) === SET_TYPES.WARMUP;
     const u = measureUnitShort(prev.measure);   // D172
-    return `<span class="last-time-chip${warm ? ' last-time-chip-warmup' : ''}">${escapeHtml(String(w))}${prev.bodyweight?'':' lb'} × ${escapeHtml(String(s.reps||'—'))}${u && s.reps ? ' ' + u : ''}` +
+    /* D184 (E76) — an assisted lift's number is help, said as the workout's own field says it ("lb assist") */
+    const lbw = prev.bodyweight ? '' : (assistedLast ? ' lb assist' : ' lb');
+    return `<span class="last-time-chip${warm ? ' last-time-chip-warmup' : ''}">${escapeHtml(String(w))}${lbw} × ${escapeHtml(String(s.reps||'—'))}${u && s.reps ? ' ' + u : ''}` +
       `${warm ? '<span class="set-chip-badge stb-warmup">' + escapeHtml(setTypeShortLabel(SET_TYPES.WARMUP)) + '</span>' : ''}</span>`;
   }).join('');
   /* D174 — a count whose unit was never recorded says so, briefly: 60 lb × 40 could have been seconds or metres */
@@ -31774,7 +31900,7 @@ function computeMonthSummary(){
         const r = parseFloat(s.reps);
         if(Number.isFinite(r)) reps += r;                     // D96A
         const w = performedLoad(s.weight);
-        if(w !== null && Number.isFinite(r)) volume += w * r;
+        if(w !== null && Number.isFinite(r) && !exerciseLoadMeaning(ex.name)) volume += w * r;   // D184 (E76) — help is not pounds moved
       });
     });
   });
@@ -32390,9 +32516,23 @@ function warmupBoxHtml(name, workingWeight){
 }
 
 /* Session volume total */
+/* D184 (E76) — the Session Score's own volume, exactly as 10.107 read it (an assisted lift's help included): the score is
+   unchanged, for every workout old and new. Every other volume is sessionVolume, which leaves help out. */
+function sessionVolumeScored(entry){
+  let v = 0;
+  entry.exercises.forEach(ex => {
+    if(ex.measure === MEASURE_TIME || ex.measure === MEASURE_DISTANCE) return;
+    (ex.sets || []).forEach(s => {
+      const w = performedLoad(s.weight), r = parseFloat(s.reps);
+      if(w !== null && Number.isFinite(r)) v += w*r;
+    });
+  });
+  return Math.round(v);
+}
 function sessionVolume(entry){
   let v = 0;
   entry.exercises.forEach(ex => {
+    if(exerciseLoadMeaning(ex.name)) return;   // D184 (E76) — an assisted lift's number is help, not pounds moved
     /* D172 — a row recorded in seconds or metres (from D172 on) is not pounds × reps; rows logged before keep counting as
        they always have, so no past total moves */
     if(ex.measure === MEASURE_TIME || ex.measure === MEASURE_DISTANCE) return;
@@ -33106,7 +33246,7 @@ function computeConsistencyData(){
           workouts++;
           daySets += e.exercises.reduce((n,ex) => n + (ex.sets||[]).length, 0);
           dayVol += sessionVolume(e);
-          const q = computeWorkoutQuality(e, new Array(getSessionPRs(e).length));
+          const q = computeWorkoutQuality(e, new Array(prCountScored(e)));   // D184 — the score's own count
           const sc = q ? q.score : null;
           if(sc !== null){ dayScoreSum += sc; dayScored++; scoreSum += sc; scored++; }
         });
@@ -34477,9 +34617,18 @@ function noticeCardioElsewhere(){
    brought up to the head, and this window takes it. */
 async function reconcileStoreMirrors(){
   if(LOOPStore.backend() !== 'local') return;
-  if(!(await storeCommitDb())) return;
+  if(!(await storeCommitDb())){ confirmHistoryRead(); return; }   // D184 (E144) — without IndexedDB, localStorage is all there is
   const keys = STORE_COMMIT_KEYS.concat(['objectives'], selectedPlanId ? ['planData:' + selectedPlanId] : []);
-  for(const k of keys){ try{ await storeCommit(k, stored => ({ text: stored }), { mirror:true }); }catch(e){} }
+  for(const k of keys){
+    let r = null;
+    try{ r = await storeCommit(k, stored => ({ text: stored }), { mirror:true }); }catch(e){}
+    /* D184 (E144) — the history as committed is this window's before any objective is judged from it */
+    if(k === 'workoutLog'){
+      const t = r && r.ok ? r.text : (r && r.refused ? r.stored : undefined);
+      try{ if(!_logWriting && t !== undefined && t !== _logRaw && adoptStoredHistory(t)) historyRedrawSoon(); }catch(e){}
+      confirmHistoryRead();
+    }
+  }
   try{ noticeHistoryElsewhere(); }catch(e){}
   try{ noticeCardioElsewhere(); }catch(e){}
   try{ noticeProgramsElsewhere(); }catch(e){}
@@ -44795,6 +44944,7 @@ function saveWorkoutEdits(btn){
     if(ex.rx && typeof ex.rx === 'object') kept.rx = JSON.parse(JSON.stringify(ex.rx));
     if(ex.measure === MEASURE_TIME || ex.measure === MEASURE_DISTANCE) kept.measure = ex.measure;   // D172 — the unit it was logged in
     if(kept.measure && ex.recordRule === RECORD_RULE_MEASURED) kept.recordRule = ex.recordRule;   // D173 — and the rule it was rewarded under; never added by an edit
+    if(!kept.measure && ex.recordRule === RECORD_RULE_ASSISTED) kept.recordRule = ex.recordRule;  // D184 — the same for rule 3
     exercises.push(withPlan(kept));
   });
 
@@ -45203,8 +45353,8 @@ function pickLogExercise(name){
 }
 
 /* ---------- COMPREHENSIVE PR ENGINE ---------- */
-const PR_PRIORITY = ['weight', 'reps_at_weight', '1rm', 'volume', 'reps'];
-const PR_TYPE_LABEL = { weight:'Weight PR', reps_at_weight:'Rep PR', '1rm':'Est. 1RM PR', volume:'Volume PR', reps:'Rep PR' };
+const PR_PRIORITY = ['weight', 'reps_at_weight', '1rm', 'volume', 'reps', 'assist_least', 'reps_at_assist'];   // D184 — an assisted lift's two
+const PR_TYPE_LABEL = { weight:'Weight PR', reps_at_weight:'Rep PR', '1rm':'Est. 1RM PR', volume:'Volume PR', reps:'Rep PR', assist_least:'Less assistance', reps_at_assist:'Rep PR' };
 
 /* =========================================================
    WHAT KIND OF LIFT IS THIS?  (Phase D91)
@@ -45497,7 +45647,8 @@ function prModeOf(exerciseName){
 /* Walks an exercise's full history chronologically and returns every PR event ever hit,
    most recent first. Tracks heaviest weight, most reps at a given weight, estimated 1RM,
    single-session volume, and (for bodyweight moves) max reps. */
-function computeExercisePREvents(exerciseName){
+/* D184 — opts.asLoaded: an assisted lift read by the load rules, as 10.107 read it (the quality score's record count only) */
+function computeExercisePREvents(exerciseName, opts){
   const key = exerciseName.trim().toLowerCase();
   const sessions = [];
   /* D96C-3 — D88 finding E15(a). Every row of this lift in the workout is ONE
@@ -45511,6 +45662,17 @@ function computeExercisePREvents(exerciseName){
   });
   if(!sessions.length) return [];
   sessions.sort((a,b) => new Date(a.date) - new Date(b.date));
+  /* D184 (E76) — an assisted lift is judged by what its number means, for every session it has (what is shown is the
+     truth; what earlier sessions earned is the XP walk's, by the rules they were paid under) */
+  const assistMeaning = exerciseLoadMeaning(exerciseName);
+  if(assistMeaning && !(opts && opts.asLoaded)){
+    const st = assistedBests(), out = [];
+    sessions.forEach(s => {
+      const hits = assistedRecordHits(st, assistMeaning, s.sets);
+      if(hits.length) out.push({ date: s.date, id: s.id, exerciseName, isBW: false, assisted: assistMeaning, hits, headline: hits[0] });
+    });
+    return out.reverse();
+  }
   /* D91 — this was `sessions[0].isBW`. It is still the earliest session that
      decides, but asked of the one shared rule, so a session that declared
      nothing — a row left unticked with no load written — can no longer decide
@@ -45673,6 +45835,22 @@ function prEventsForEntryOrdered(entry){
   return evs.slice().sort((a, b) => at(a) - at(b));
 }
 
+/* D184 (E76) — how many records a workout set, as the quality score has always counted them: every lift by the records
+   shown, an assisted lift by the load rules it was scored by. The score, and its weekly trend, stay what they were. */
+function prCountScored(entry){
+  if(!entry || !entry.exercises) return 0;
+  let n = prEventsOfEntry(entry).filter(ev => !exerciseLoadMeaning(ev.exerciseName)).length;
+  const seen = new Set();
+  entry.exercises.forEach(ex => {
+    const nm = ex && ex.name;
+    if(!nm || !exerciseLoadMeaning(nm)) return;
+    const k = loggedExerciseKey(nm);
+    if(seen.has(k)) return;
+    seen.add(k);
+    n += computeExercisePREvents(nm, { asLoaded: true }).filter(e => e.id !== null && e.id !== undefined && String(e.id) === String(entry.id)).length;
+  });
+  return n;
+}
 function computeAllPREvents(){
   const names = getAllLoggedExerciseNames();
   let all = [];
@@ -45683,6 +45861,15 @@ function computeAllPREvents(){
 
 function formatPREventHeadline(ev){
   const h = ev.headline;
+  /* D184 (E76) — an assisted lift's records, in its own words: help is never shown as weight lifted */
+  if(h && h.type === 'assist_least'){
+    if(h.prev === null || h.prev === undefined) return { label: 'First-time baseline', current: `${h.next} lb assistance × ${h.reps}`, previous: '—', delta: '' };
+    return { label: 'Less assistance', current: `${h.next} lb assistance × ${h.reps}`, previous: `${h.prev} lb assistance`, delta: `${Math.round((h.prev - h.next) * 10) / 10} lb less` };
+  }
+  if(h && h.type === 'reps_at_assist'){
+    const d = h.next - h.prev;
+    return { label: 'Rep PR', current: `${h.assist} lb assist × ${h.next}`, previous: `${h.assist} lb assist × ${h.prev}`, delta: `+${d} rep${d === 1 ? '' : 's'}` };
+  }
   /* D172 — a lift counted in seconds or metres: a heavier load is still a weight record; more of its count at a load is a
      longer (or farther) one; an estimated 1RM or pounds × seconds is not shown as a record. Unit unknown: the count as
      typed, no 1RM or volume. The PR engine and its XP are unchanged. */
@@ -46849,7 +47036,9 @@ function calculateSetXP(meaningfulSetCount){
   return Math.min(60, meaningfulSetCount * 3);
 }
 
-const PR_XP = { weight:15, reps_at_weight:10, '1rm':10, volume:5, reps:10 };
+/* D184 — an assisted lift's records pay what their loaded counterparts always paid: less help as a heavier load, more reps
+   at the same help as more reps at a load. No amount is new. */
+const PR_XP = { weight:15, reps_at_weight:10, '1rm':10, volume:5, reps:10, assist_least:15, reps_at_assist:10 };
 function calculatePRXP(prType){ return PR_XP[prType] || 0; }
 
 /* =========================================================
@@ -47076,6 +47265,17 @@ function computeXPTimeline(){
      inherited value here and earn no PR XP for records the record engine gave
      it. FINDINGS-D88 recorded that under E11 and it is closed with it. */
   const prTrackers = Object.create(null);
+  /* D184 (E76) — an assisted lift's running bests by its own rules (every row feeds them; only rows saved under rule 3
+     are paid by them), and the kind its earlier rows were rewarded as, from those rows alone */
+  const assistTrackers = Object.create(null), legacyAssistModes = Object.create(null);
+  const legacyAssistMode = (key, name) => {
+    if(legacyAssistModes[key] === undefined){
+      const perfs = [];
+      workoutLog.forEach(l => { const p = workoutExercisePerformance(l, key); if(p && !performanceAssistRule(p.rows)) perfs.push(p); });
+      legacyAssistModes[key] = perfs.length ? deriveExercisePRMode(perfs, name) : PR_MODE.UNKNOWN;
+    }
+    return legacyAssistModes[key];
+  };
   const milestonesAwarded = new Set();
   let streakThresholdsThisRun = new Set();
   let lastTrainedWeekKey = null;
@@ -47115,7 +47315,22 @@ function computeXPTimeline(){
            "loaded" here for ever and none of its records ever earned XP. The kind
            now comes from the shared rule; which sessions count within it is
            exactly as before. */
-        const mode = prModes[key];
+        /* D184 (E76) — an assisted lift: a row saved under rule 3 is paid by the assisted rules; an earlier row by the
+           load rules it was always paid by, from bests fed by earlier rows alone */
+        const assistMeaning = exerciseLoadMeaning(lift.name);
+        if(assistMeaning){
+          const ta = assistTrackers[key] || (assistTrackers[key] = assistedBests());
+          const ah = assistedRecordHits(ta, assistMeaning, lift.sets);
+          if(performanceAssistRule(lift.rows)){
+            if(ah.length){
+              const type = ah[0].type, xp = calculatePRXP(type);
+              if(xp > 0){ breakdown.push({ label: `${PR_TYPE_LABEL[type]} — ${lift.name}`, xp }); entryXP += xp; }
+              prCount++;
+            }
+            return;
+          }
+        }
+        const mode = assistMeaning ? legacyAssistMode(key, lift.name) : prModes[key];
         if(!mode || mode === PR_MODE.UNKNOWN) return;
         /* D96C-1 - D88 finding E11. The lift's kind came from the shared rule
            (D91), and then THIS ROW'S OWN CHECKBOX had to agree with it or the
@@ -47177,7 +47392,8 @@ function computeXPTimeline(){
           hits.sort((a,b) => PR_PRIORITY.indexOf(a) - PR_PRIORITY.indexOf(b));
           const headlineType = hits[0];
           const xp = calculatePRXP(headlineType);
-          if(xp > 0){ breakdown.push({ label:`${prRecordLabel(headlineType, rm)} — ${lift.name}`, xp }); entryXP += xp; }   // D173 — Time/Distance PR under rule 2
+          /* D184 — an earlier assisted row keeps what it earned, named for what it is: not a weight record */
+          if(xp > 0){ breakdown.push({ label:`${assistMeaning ? 'Record (earlier rule)' : prRecordLabel(headlineType, rm)} — ${lift.name}`, xp }); entryXP += xp; }   // D173 — Time/Distance PR under rule 2
           prCount++;
         }
       });
@@ -47956,7 +48172,23 @@ function evaluateObjectives(dateStr, nowISO){
 
 /* What a caller runs. Nothing is written unless something actually changed. */
 let objectivesJustCompleted = [];
+/* D184 (E144) — objectives are latched from committed history only. A window's history is read from localStorage at
+   launch, which after a crash in the middle of a save can hold a workout that never committed; until the launch has read
+   it against the head (reconcileStoreMirrors), or this window has itself written it through the step, no objective is
+   generated or completed. A store that is not localStorage has no such moment. */
+let _historyConfirmed = null;
+function historyConfirmed(){
+  if(_historyConfirmed === null){ try{ _historyConfirmed = LOOPStore.backend() !== 'local'; }catch(e){ _historyConfirmed = true; } }
+  return _historyConfirmed;
+}
+function confirmHistoryRead(){
+  if(historyConfirmed()) return false;
+  _historyConfirmed = true;
+  try{ syncObjectives(); renderTodayObjectives(); }catch(e){}
+  return true;
+}
 async function syncObjectives(dateStr){
+  if(!historyConfirmed()) return { created: [], completed: [], ok:false, waiting:true };
   let result = { created: [], completed: [] };
   const commit = await commitObjectivesChange(() => { result = evaluateObjectives(dateStr); return result; });
   if(!commit.ok) return { created: [], completed: [], ok:false };
@@ -48385,6 +48617,7 @@ function computeWeeklyVolume(weeksBack){
       const d = new Date(l.date + 'T00:00:00');
       if(d >= weekStart && d <= weekEnd){
         l.exercises.forEach(ex => {
+          if(exerciseLoadMeaning(ex.name)) return;   // D184 (E76) — help is not pounds moved
           (ex.sets||[]).forEach(s => {
             /* D96A — same rule as sessionVolume: this is what printed
                "+Infinity% vs the first half of this window". The percentage
@@ -51061,7 +51294,8 @@ function progRecentRecords(k){
   for(const ev of events){
     if(out.length >= k) break;
     if(!ev.headline || !(ev.headline.prev > 0)) continue;
-    if(exerciseLoadMeaning(ev.exerciseName)) continue;
+    /* D184 (E76) — an assisted lift's records are its own now (less assistance, more reps at the same help), so they are
+       listed; D152 left them out while they read help as load */
     const id = String(ev.exerciseName || '').trim().toLowerCase();
     if(seen.has(id)) continue;
     const f = formatPREventHeadline(ev);
@@ -51635,7 +51869,10 @@ function allExerciseFactOf(name){
      printed it as the lift's figure. An assisted lift is listed with its sessions and the word, and no figure. */
   let assisted = null;
   try{ assisted = exerciseLoadMeaning(name); }catch(e){ assisted = null; }
-  const value = assisted ? '' : top > 0 ? fmtLoad(top) + ' × ' + count(topCount) : bwBest > 0 ? count(bwBest) : anyLoad > 0 ? fmtLoad(anyLoad) : '';
+  /* D184 (E76) — a counterweight lift's figure is its least assistance and the reps it was done for */
+  let least = null;
+  if(assisted === 'counterweight'){ try{ least = assistedLeastOf(computeExercisePREvents(name)); }catch(e){ least = null; } }
+  const value = assisted ? (least ? fmtLoad(least.a) + ' assist × ' + count(least.r) : '') : top > 0 ? fmtLoad(top) + ' × ' + count(topCount) : bwBest > 0 ? count(bwBest) : anyLoad > 0 ? fmtLoad(anyLoad) : '';
   const kind = assisted ? 'assisted' : lm === MEASURE_TIME ? 'timed' : lm === MEASURE_DISTANCE ? 'metres'
     : lm === MEASURE_UNKNOWN ? (unit === MEASURE_UNKNOWN ? 'unit not recorded' : 'some sessions in no recorded unit') : '';
   return { name, sessions, value, kind };
@@ -53419,14 +53656,17 @@ function exDetailIsOpen(){ return document.getElementById('exDetailOverlay').cla
 /* D96A — "Best ever" is ONE set the athlete actually performed: a finite load AND
    finite positive reps on that same set, heaviest, then most reps at that weight.
    The bodyweight branch is D91's. */
-function exerciseBestSet(sessions, isBW){
+/* D184 (E76) — assist: an assisted lift's best is its least help (then the most reps at it), never its heaviest number,
+   which is its easiest set; a number whose meaning is not confirmed has no best */
+function exerciseBestSet(sessions, isBW, assist){
+  if(assist && assist !== 'counterweight' && !isBW) return null;
   const num = x => { const n = parseFloat(x); return Number.isFinite(n) ? n : NaN; };
   const best = { w:0, r:0 };
   let haveBest = false;
   sessions.forEach(s => s.allSets.forEach(st => {
     const w = num(st.weight), r = num(st.reps);
     if(isBW){ const rb = bodyweightPerformanceReps(st); if(rb !== null && rb > best.r){ best.r = rb; haveBest = true; } }
-    else if(isPerformanceSet(st) && !isNaN(w) && !isNaN(r) && r > 0 && (!haveBest || w > best.w || (w === best.w && r > best.r))){
+    else if(isPerformanceSet(st) && !isNaN(w) && !isNaN(r) && r > 0 && (!assist || w >= 0) && (!haveBest || (assist ? w < best.w : w > best.w) || (w === best.w && r > best.r))){
       best.w = w; best.r = r; haveBest = true;
     }
   }));
@@ -53439,8 +53679,9 @@ function exerciseBestSet(sessions, isBW){
   for(let i = sessions.length - 1; i >= 0 && !at; i--) if(sessions[i].allSets.some(same)) at = sessions[i];
   return { w: best.w, r: best.r, date: at ? at.date : null, id: at ? at.id : null, same };
 }
-function exerciseBestSetText(best, isBW, measure){
+function exerciseBestSetText(best, isBW, measure, assist){
   if(!best) return '—';
+  if(assist && !isBW) return best.w + ' lb assist × ' + best.r;   // D184 (E76) — help, said as help
   /* D172 — a timed or distance lift says its unit; an unknown unit prints the number as it was typed */
   if(measure && measure !== MEASURE_REPS) return (isBW ? '' : best.w + ' lb × ') + measureCountText(best.r, measure);
   return isBW ? best.r + (best.r === 1 ? ' rep' : ' reps') : best.w + ' lb × ' + best.r;
@@ -53473,7 +53714,7 @@ function deriveExerciseDetail(name){
   try{ muscles = musclesForExercise(raw) || muscles; }catch(e){}
   try{ const m = getExerciseMetadata(raw); if(m && m.equipment && m.equipment !== 'Unknown') equipment = m.equipment; }catch(e){}
 
-  const best = prMode === PR_MODE.UNKNOWN ? null : exerciseBestSet(sessions, isBW);
+  const best = prMode === PR_MODE.UNKNOWN ? null : exerciseBestSet(sessions, isBW, exerciseLoadMeaning(raw));   // D184 (E76)
 
   /* D49, asked exactly as Progress asks it. `last` is the session it judged. */
   const recReps = repRangeForExercise(raw);
@@ -53704,10 +53945,20 @@ function exDetailAssistedHtml(d, lift){
   const sets = perf(s);
   const said = 'Last session, ' + exdDate(s.date) + ': ' + sets.map(st => load(st) === 'BW' || load(st) === '—' ? repsWord(performedReps(st.reps))
     : load(st) + ' pounds' + (cw ? ' of assistance' : '') + ' for ' + repsWord(performedReps(st.reps))).join(', ') + '.';
+  /* D184 (E76) — how the last session compares with the one before it, and a counterweight lift's least assistance, in
+     plain words; nothing is estimated */
+  const comparable = d.sessions.filter(x => perf(x).length);
+  let change = null, least = null;
+  try{ change = comparable.length > 1 ? assistedChangeWords(d.assisted, comparable[1].sets, comparable[0].sets) : null; }catch(e){ change = null; }
+  if(cw){ try{ least = assistedLeastOf(computeExercisePREvents(d.name)); }catch(e){ least = null; } }
+  const trend = comparable.length < 2 ? 'Not enough comparable sessions yet' : change;
+  const leastWords = least && comparable.length > 1 ? 'Least assistance so far: ' + exdNum(least.a) + ' lb for ' + repsWord(least.r) : null;
   return '<div class="exd-asst" aria-hidden="true"><span class="exd-ln-k">Last · ' + escapeHtml(exdDate(s.date)) + '</span>'
     + '<span class="exd-asst-sets">' + sets.map(st => escapeHtml(load(st)) + ' × ' + exdNum(performedReps(st.reps))).join('<i> · </i>') + '</span>'
-    + '<span class="exd-ln-x">' + (cw ? 'lb of assistance × reps' : 'lb × reps, as logged') + '</span></div>'
-    + '<p class="sr-only">' + escapeHtml(said) + '</p>' + why;
+    + '<span class="exd-ln-x">' + (cw ? 'lb of assistance × reps' : 'lb × reps, as logged') + '</span>'
+    + (trend ? '<span class="exd-ln-x">' + escapeHtml(trend) + '</span>' : '')
+    + (leastWords ? '<span class="exd-ln-x">' + escapeHtml(leastWords) + '</span>' : '') + '</div>'
+    + '<p class="sr-only">' + escapeHtml(said + (trend ? ' ' + trend + '.' : '') + (leastWords ? ' ' + leastWords + '.' : '')) + '</p>' + why;
 }
 
 /* NEXT SESSION — D49's current answer: the session it judged, the load it suggests, and its reason. */
@@ -53892,7 +54143,9 @@ function exDetailTimedWord(d){
   try{ return substitutionIsHold(resolveExerciseId(lift), lift) ? 'longest hold' : 'longest set'; }catch(e){ return 'longest set'; }
 }
 function exDetailRecordsHtml(d){
-  const bestTxt = d.prMode === PR_MODE.UNKNOWN ? '—' : exerciseBestSetText(d.best, d.isBW, d.measure);
+  /* D184 (E76) — an assisted lift's best is its least help, and the tile says so */
+  const assistBest = !!(d.assisted && d.best && !d.isBW);
+  const bestTxt = d.prMode === PR_MODE.UNKNOWN ? '—' : assistBest ? exdNum(d.best.w) + ' lb × ' + exdNum(d.best.r) : exerciseBestSetText(d.best, d.isBW, d.measure, d.assisted);
   const ms = d.bests.milestones || [];
   const m = d.mastery;
   /* Mastery is keyed by the registry's movement, the rest of this sheet by the name logged (D96B). */
@@ -53901,7 +54154,7 @@ function exDetailRecordsHtml(d){
       + ': every name LOOP recognises as this movement, with completed reps.</p>' : '';
   return '<div class="exd-head"><h3 class="exd-k" id="exdRecH">Records &amp; mastery</h3></div>'
     + '<div class="exd-rec-grid"><div class="exd-best">'
-    + '<div class="snap-label">Best ever</div><div class="snap-num">' + bestTxt + '</div>'
+    + '<div class="snap-label">' + (assistBest ? 'Least assistance' : 'Best ever') + '</div><div class="snap-num">' + bestTxt + '</div>'
     + (d.best && d.best.date && bestTxt !== '—' ? '<span class="exd-best-d">' + escapeHtml(exdDate(d.best.date)) + '</span>' : '')
     + (ms.length > 1 ? '<span class="exd-best-n">' + ms.length + ' personal bests since ' + escapeHtml(exdDate(ms[0].date)) + '</span>' : '')
     + '</div>' + exerciseMasteryHtml(d.name, m) + '</div>'
@@ -53914,7 +54167,7 @@ function exDetailSessionRowHtml(s, d){
   let evs = [];
   try{ evs = prEventsOfEntry(e).filter(ev => loggedExerciseKey(ev.exerciseName) === d.key); }catch(x){ evs = []; }
   const first = evs.length > 0 && evs.every(ev => ev.hits.every(h => (h.type === 'weight' || h.type === 'reps') && h.prev === 0));
-  const top = exerciseBestSet([{ date: s.date, id: s.id, allSets: s.sets }], s.bodyweight);
+  const top = exerciseBestSet([{ date: s.date, id: s.id, allSets: s.sets }], s.bodyweight, d.assisted);   // D184 — an assisted session's best is its least help
   let bolded = false;
   const sets = [];
   /* D96A — a load or a rep count that is not a finite number is shown as the absence it is. */
@@ -53928,7 +54181,7 @@ function exDetailSessionRowHtml(s, d){
     sets.push(isTop ? '<b>' + txt + '</b>' : '<span' + (warm ? ' class="exd-warm"' : '') + '>' + txt + '</span>');
   }); });
   const title = e.title || CAT_LABEL[e.category] || 'Workout';
-  const headline = exerciseBestSetText(top, s.bodyweight, d.measure);
+  const headline = exerciseBestSetText(top, s.bodyweight, d.measure, d.assisted);
   const mark = !evs.length ? '' : first ? '<span class="rw-pr exd-first">First</span>' : '<span class="rw-pr">PR</span>';
   const spoken = exdDate(s.date) + ', ' + title + ': ' + (top ? 'best set ' + headline : s.sets.some(st => s.bodyweight ? performedReps(st && st.reps) !== null : loadedPRPerformance(st) !== null) ? 'no working set' : 'no complete set') + ', '
     + sets.length + ' set' + (sets.length === 1 ? '' : 's') + (evs.length ? (first ? ', first logged best' : ', personal record') : '') + '. Open workout.';
@@ -72404,6 +72657,8 @@ function saveLog(btn){
     if(row.dataset.measure === MEASURE_TIME || row.dataset.measure === MEASURE_DISTANCE){
       ex.measure = row.dataset.measure;
       ex.recordRule = RECORD_RULE_MEASURED;   // D173 (E110) — its records are judged in its own unit (rule 2)
+    } else if(exerciseLoadMeaning(name)){
+      ex.recordRule = RECORD_RULE_ASSISTED;   // D184 (E76) — its records (and their XP) are judged by what its number means (rule 3)
     }
     /* Phase B — a swap is recorded beside what was performed, never instead
        of it. `name` stays the exercise that did the work and owns its sets,
@@ -72617,7 +72872,7 @@ function computeWorkoutQuality(entry, newPREvents){
     .sort((a,b) => new Date(b.date) - new Date(a.date))[0];
   let progressPct = null;
   if(prior){
-    const volNow = sessionVolume(entry), volPrev = sessionVolume(prior);
+    const volNow = sessionVolumeScored(entry), volPrev = sessionVolumeScored(prior);   // D184 — the score reads what it always read
     if(volPrev > 0){
       progressPct = Math.round(((volNow - volPrev) / volPrev) * 100);
       progress = Math.max(0, Math.min(20, 10 + Math.round(progressPct / 2)));
@@ -72868,7 +73123,7 @@ function showWorkoutSummary(entry, newPREvents, matchedNames, volumeInsight, liv
      completion, not guaranteed for an arbitrary past entry — so a review reads
      the stats without that comparison rather than risk describing the past
      against the wrong "prior" session. */
-  const quality = live ? computeWorkoutQuality(entry, newPREvents) : null;
+  const quality = live ? computeWorkoutQuality(entry, new Array(prCountScored(entry))) : null;   // D184 — the score's own count
   const time = summaryTimeStat(entry);
   const totalSets = entry.exercises.reduce((n,ex) => n + (ex.sets||[]).length, 0);
   /* D178 — THE STAGE. How long it took leads (D105); then what it held, counted exactly as 10.99 counted it (the sets

@@ -22225,3 +22225,62 @@ measurements, drafts and rest timers, D179A's ticked-set saving, D180–D182, th
 the schema, the backup format; no migration, and no stored workout is rewritten. One window writes the same bytes as
 10.106. Contract 309 holds it (its section W runs LOOP's own storage engine, today's and 10.106's, through every forced
 race boundary); the browser rig is `qa/d183-persistence.js`.
+
+## §231 — HELP IS NOT STRENGTH: AN ASSISTED LIFT'S RECORDS (D184 · LOOP 10.108 · loop-v285)
+
+**The rule.** LOOP never confuses how much help an athlete received with how much strength they demonstrated. On an
+assisted lift the number logged is help. Less help for as many reps is progress; more reps with the same help is
+progress; more help is never a record, never a heavier best, never volume lifted and never a strength figure.
+
+**What was wrong (E76, held open by §198).** D152 stopped the coach suggesting more help, but every record reader still
+read the counterweight as load. On 10.107, Assisted Pull-Up 60 × 8 then 65 × 8 earned a Weight PR, an Est. 1RM PR and a
+Volume PR (with their XP), Exercise Detail's Best ever was "65 lb × 8", and 60 lb × 8 then 55 × 8 earned nothing.
+Every assisted set added pounds × reps to the Volume tab, the week's volume and the month's summary.
+
+**Which lifts (§198, unchanged).** `exerciseLoadMeaning` decides. `counterweight`: a name reaching LOOP's assisted
+pull-up drawing (LOOP's Assisted Pull-Up). `assistance`: any other assisted name; its number's direction is not confirmed.
+Ordinary, weighted and bodyweight lifts are not touched.
+
+**Records.** One walk (`assistedRecordHits`) over every performed set with real reps and a number (a set with none says
+nothing about its help).
+- *Less assistance* (`assist_least`, counterweight only): a help level not used before that is less than the least help
+  of any earlier set done for at least as many reps, or, when nothing earlier managed as many reps, less than every
+  earlier set's. Fewer reps at less help is a record only when nothing earlier managed that many reps with so little help;
+  more help is never one, whatever the reps. The first session is the baseline ("First-time baseline"), never compared with
+  nothing.
+- *Rep PR* (`reps_at_assist`, either meaning): more reps at a help level already used.
+- Nothing else: no heavier-is-better record, no estimated 1RM, no volume record. An unconfirmed assisted name gets only the
+  same-setting rep record: unknown stays unknown.
+- **No effective load.** No workout records the athlete's bodyweight on the day (`athleteProfile.bodyWeightLb` is today's,
+  used only for cardio calories), so bodyweight − assistance is never estimated, and today's bodyweight never stands in
+  for an older workout's.
+
+**Rewards are forward-only.** A row saved from 10.108 on carries `recordRule: 3`; only such rows are paid by these rules,
+from running bests that every row feeds. Every earlier row is paid exactly as 10.107 paid it — by the load rules, from a
+running best fed by earlier rows alone, its kind decided by earlier rows alone — so lifetime XP, level, rank and
+milestones are what they were, whatever is logged or backdated later. Its XP line reads "Record (earlier rule)" with the
+same amount. The editor keeps the stamp and never adds it; a backup carries it. PR_XP pays the new kinds what their
+loaded counterparts pay (15 and 10). No XP is ever withdrawn.
+
+**What is shown is the truth for every row.** Records, the summary, Progress's recent records, the Log's record dots,
+Mastery's record points, All exercises ("55 lb assist × 8"), Last time ("55 lb assist × 8"), Exercise Detail (the tile
+reads "Least assistance", each session's best is its least help, and the last two sessions are compared in plain words:
+"Matched 8 reps with 5 lb less assistance than last time", "5 lb more assistance than last time", "Not enough comparable
+sessions yet"). The Personal Best Timeline reads weight records only, so assisted lifts are not on it. Friends' shared
+highlights and Program Review keep §198's exclusion.
+
+**Volume.** Display volume (`sessionVolume`, the Volume tab, the week, the month) leaves assisted sets out.
+
+**What is unchanged, by proof.** The workout quality score and its weekly trend read `sessionVolumeScored` and
+`prCountScored` (10.107's volume and record count), so no stored score moves; the D157 Session Score reads neither. The
+coach (D49, D50B, D125, `planSessionLift`), Last time's numbers, starting loads, program scheduling, XP amounts, exercise
+ids, timestamps, completion and rest timers are 10.107's. Recovery and the hidden shadow capability still read the
+number as 10.107 did (FINDINGS E145, E146). No storage key, no schema change, no migration; no stored workout is
+rewritten.
+
+**E144's first edge.** Objectives are judged only from a history LOOP has read against the head: `syncObjectives` waits
+until the launch has adopted the head's history (or a write through the step has committed), so a workout that never
+committed can no longer complete an objective.
+
+Contract 310 holds it (a matrix against 10.107's own readers, XP parity, forward rewards, the editor, backup and
+restore, E144); the browser rig is `qa/d184-assisted.js`.

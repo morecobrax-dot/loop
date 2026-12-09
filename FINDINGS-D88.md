@@ -2653,7 +2653,7 @@ for the switch, so it cannot tell the days the old program still owned from the 
 **Why it was not fixed in D147.** Closing it needs the date the athlete chose another program, which LOOP does not store.
 D147 adds nothing to storage and does not guess that date.
 
-## E76 — An assisted lift's counterweight is read as load, so needing more help reads as getting stronger · P3 · PROVEN · **OPEN — RECOMMENDATIONS GUARDED (D152, LOOP 10.75); RECORDS, XP AND VOLUME STILL READ ASSISTANCE AS LOAD**
+## E76 — An assisted lift's counterweight is read as load, so needing more help reads as getting stronger · P3 · PROVEN · **CLOSED (D184, LOOP 10.108) — RECOMMENDATIONS GUARDED (D152); RECORDS, XP, MASTERY AND VOLUME READ HELP AS HELP; RECOVERY AND THE SHADOW CAPABILITY HELD AS E145, E146**
 
 Found by D151 while checking Exercise Detail's bodyweight states, and left as 10.73 has it. §95 (D64) held it when the
 movement library was built; it had never been recorded as a finding.
@@ -2704,6 +2704,13 @@ proof is Contract 276.
 - **To close.** Two things, each approved by the owner and proven by independent evidence:
   - an assisted progression rule: reps at a held assistance, then less help when the reps allow, in the machine's steps;
   - an assisted record and XP policy.
+
+**D184 (LOOP 10.108) — closed.** The rule is §231 and the proof is Contract 310 (beside 10.107’s own readers) and `qa/d184-assisted.js`.
+- **Records.** A counterweight lift’s records are *Less assistance* (a help level not used before, less than any earlier set managed for at least as many reps — or than every earlier set, when none managed as many; the first session is the baseline) and *Rep PR* (more reps at a help level already used); an unconfirmed assisted name gets only the Rep PR. No heavier-is-better record, no estimated 1RM, no volume record. Measured: 60 × 8 → 65 × 8 gave 10.107 a Weight PR, an Est. 1RM PR and a Volume PR and nothing on 10.108; 60 × 8 → 55 × 8 gave nothing on 10.107 and *Less assistance* on 10.108.
+- **What is shown** reads these rules for the whole history: summaries, Progress, the Log’s record dots, Mastery’s record points, Exercise Detail (“Least assistance 50 lb × 8” where 10.107 said “Best ever 65 lb × 8”), Last time and All exercises (“55 lb assist × 8”). Display volume leaves assisted sets out.
+- **XP is forward-only.** Rows saved from 10.108 on carry `recordRule: 3` and are paid by these rules; every earlier row is paid exactly as 10.107 paid it, so lifetime XP, level, rank and milestones are unchanged (its line reads “Record (earlier rule)”). The quality score keeps 10.107’s count and volume; the coach, starting loads and the D157 Session Score are 10.107’s.
+- **Not estimated.** No workout records the day’s bodyweight, so no effective load (bodyweight − help) is computed.
+- **Held.** Recovery’s warm-up guess (E145) and the hidden capability estimate (E146) still read the number as 10.107 did.
 
 ## E77 — Training load compared the week still under way as a whole week, so every unfinished week read as a drop · P3 · PROVEN · **CLOSED in D154 (LOOP 10.77)**
 
@@ -3578,7 +3585,7 @@ which copies the head); what localStorage holds is read against the head by its 
 set aside, an older copy is behind, anything else was written outside the step and is merged in); a reset leaves heads
 that hold nothing. Contract 309 W1–W9, W19–W22; `qa/d183-persistence.js` Z1–Z3, Z8.
 
-## E144 — D183's open edges · P4 · OPEN
+## E144 — D183's open edges · P4 · OPEN (the first edge CLOSED in 10.108)
 
 - At launch, objectives are evaluated before the history is read against the head (syncObjectives runs in boot,
   reconcileStoreMirrors after first paint): after a crash in the middle of a save, a workout that was never saved can
@@ -3589,6 +3596,30 @@ that hold nothing. Contract 309 W1–W9, W19–W22; `qa/d183-persistence.js` Z1�
   beside one.
 - The pre-import safety copy reads localStorage, which for a moment after an abort, or until the next launch after a
   crash, can hold a write that never committed (every LOOP decision, and the export, read the head).
+
+**D184 (10.108) — the first edge is closed.** `syncObjectives` judges nothing until this window’s history has been read against the head: the launch adopts the head’s history before objectives are judged (and a write through the step that commits confirms it too); on the artifact and cloud stores, which have no head, the history is confirmed from the start. A workout that never committed can no longer complete an objective (Contract 310 E0–E3, beside 10.107’s behaviour). The other four edges are unchanged.
+
+## E145 — Recovery's warm-up guess reads an assisted lift's help as load · P4 · OPEN
+
+Found by D184's reader trace, on 10.107, and left as it is.
+
+**What happens.** An untyped set well below the workout's top load for that lift counts as a warm-up (a fraction of a
+set) in the muscle recovery model (`setLoadFactor`, D111's reference). On an assisted lift the "top load" is the most
+help, so after sets at 90 lb of help, working sets at 40 lb (under 0.55 of 90) read as warm-ups and the hardest sets count least.
+Typed sets (warm-up, working, drop…) are not affected, and nor is any lift whose number is load.
+
+**Why it was not changed in D184.** Recovery feeds readiness and Build for me (D139). The brief kept D184 off anything
+that writes the athlete's next workout; moving recovery's numbers would change what Build for me composes. To close: an
+assisted lift's untyped sets judged against its least help (or counted in full), with Build for me's output pinned
+before and after.
+
+## E146 — The hidden shadow capability estimates an assisted lift's 1RM from its help · P5 · OPEN
+
+Found by D184's reader trace, on 10.107. `computeExerciseCapability` (the shadow trainer, never shown as a number) still
+estimates a 1RM from the counterweight. Nothing the athlete sees prints that estimate. Mastery reads its confidence level
+(sessions, recency, and how much the estimates vary — which, on an assisted lift, is how much the help varied), so an
+assisted lift whose help changes a lot can score a step lower in Mastery than its sessions alone would give. As 10.107. Recorded so a future reader of the estimate does not inherit the defect. To close:
+the capability engine returns no estimate for `exerciseLoadMeaning` lifts.
 
 ## Not findings — checked and clean
 

@@ -173,7 +173,7 @@ const mondayOf = d => { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTC
     const e = await profile('E', A);
     T('6  E, a stranger who knows A’s user id, cannot read A', sj(e) === NOT_FOUND, sj(e));
     T('14 an arbitrary or null id grants nothing', sj(await profile('E', null)) === NOT_FOUND && sj(await profile('B', ghost)) === NOT_FOUND);
-    T('   a week that is not a Monday is refused before any lookup', (await profile('B', A, LAST_WEEK.slice(0, 8) + String(Number(LAST_WEEK.slice(8)) + 1).padStart(2, '0'))).status === 'invalid_week');
+    T('   a week that is not a Monday is refused before any lookup', (await profile('B', A, new Date(Date.parse(LAST_WEEK + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10))).status === 'invalid_week');   /* the Tuesday after, as a real date (day + 1 made "11-31" when that Monday was the 30th) */
     const forged = await err(ME('E', ({ q }) => q("select public.loop_friend_profile(p_athlete => $1::uuid, p_week => $2::date, p_is_friend => true) r", [A, THIS_WEEK])));
     T('7  a caller-supplied "is friend" flag is not something the server accepts (no such argument: 42883)', denied(forged, ['42883']), forged && code(forged));
 

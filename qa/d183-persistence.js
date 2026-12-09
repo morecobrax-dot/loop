@@ -242,6 +242,13 @@ SCEN.Z5 = async size => {
     T(`Z5 ${size.join('x')} no IndexedDB in this window, another LOOP window open: Finish saves nothing and says why, the workout kept in progress`,
       noIdb && said.some(m => /open in another window, and this browser can’t keep two windows’ saves apart/.test(m)) && s1.length === 3 && !!draft, { noIdb, said, n: s1.length, draft: !!draft });
     await B.send('Page.close').catch(() => {}); await sleep(1500);
+    /* a closed page's Web Lock is released by the browser a moment later, longer under load: wait (up to 15 s) until window A
+       no longer sees another LOOP window's lock — the condition LOOP itself checks — rather than a fixed pause (D184) */
+    for(let t = 0; t < 30; t++){
+      const others = await A.ev(`(async () => { const q = await navigator.locks.query(); return ((q && q.held) || []).filter(l => l && typeof l.name === 'string' && l.name.indexOf('loop-window:') === 0 && l.name !== STORE_COMMIT.presence).length; })()`).catch(() => 0);
+      if(!others) break;
+      await sleep(500);
+    }
     await A.ev(`(async () => { await resumeActiveWorkout(); return true; })()`).catch(() => {}); await sleep(800);
     A.dialogs.length = 0;
     await finishWorkout(A);
