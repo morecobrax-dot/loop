@@ -3,11 +3,11 @@
   "appId": "loop",
   "version": "10.108",
   "phase": null,
-  "status": "release_ready",
+  "status": "stable",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.108 release (loop-v285): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
+  "nextAction": "LOOP 10.108 is live (loop-v285, released 2026-12-08). Next: D185 — assisted progression: reps at a held assistance, then less help in the machine's steps.",
   "blocker": null,
-  "updatedAt": "2026-12-08T22:14:29Z"
+  "updatedAt": "2026-12-09T00:06:31Z"
 }
