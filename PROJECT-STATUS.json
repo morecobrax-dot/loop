@@ -3,11 +3,11 @@
   "appId": "loop",
   "version": "10.109",
   "phase": null,
-  "status": "release_ready",
+  "status": "stable",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.109 release (loop-v286): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
+  "nextAction": "LOOP 10.109 is live (loop-v286, released 2026-12-10). Next: D186 — adaptive set counts and weekly volume limits per muscle, by training focus.",
   "blocker": null,
-  "updatedAt": "2026-12-10T11:36:22Z"
+  "updatedAt": "2026-12-10T13:02:48Z"
 }
