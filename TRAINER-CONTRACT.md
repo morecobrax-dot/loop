@@ -22363,3 +22363,77 @@ migration.
 Contract 311 holds it (10.108 read back to the byte; "your plan" against 10.108's own functions; the overlay matrix; one
 session at every resolver; programs; the estimate; plateau; personal deload; light sessions through LOOP's own save;
 the summary question; timing; the stored focus; the words); the browser rig is `qa/d185-focus.js`.
+
+## §233 — SETS THAT FIT THE TRAINING: ADAPTIVE WORKING-SET COUNTS UNDER A FOCUS (D186 · LOOP 10.110 · loop-v287)
+
+**The rule.** The best number of sets is the number that moves the athlete's training forward without adding work they
+don't need. Under a training focus (§232) a row's working-set count starts as the plan writes it. It moves only for a
+reason LOOP can show from the athlete's own training, by one set at a time, and it is held until the evidence changes.
+Choosing a focus never moves a count by itself. Under "Your plan", with "Keep my plan's sets" chosen, in a deload (the
+block's or the athlete's own), in a light session and in a week set by hand (D159), every count is exactly as written:
+10.109 to the byte.
+
+**The model** (`FOCUS_VOLUME`, one deterministic layer, `applyFocusVolume`). Only rows the focus may move
+(`focusRowEligible`: loaded and rep-counted) are read. A row's part in the session is the focus's (`focusRoleOf`).
+
+| | Muscle growth | Strength | Endurance |
+|---|---|---|---|
+| Cap for one exercise (main / compound / accessory) | 5 / 4 / 4 | 5 / 4 / 3 | 4 / 4 / 3 |
+| Weekly sets per muscle | add under 10, ceiling 20 | ceiling 15 | ceiling 15 |
+| Adds a set | yes, on evidence | never | never |
+
+- **Cap.** A count above the focus's cap for its role asks for the cap. A focus never raises a count to a floor.
+- **Fewer.** One set fewer when, in 2 of the lift's last 3 prescribed sessions, fewer working sets were completed than
+  LOOP asked for (`rx.sets`). The reduction holds while the latest session was the reduced one and the window still has
+  a miss. The plan's count comes back after complete sessions. Never under 2.
+- **More** (Muscle growth only). One set more when the planned week, every day trained as written, gives the row's main
+  muscle (its first direct muscle) under 10 sets, AND the lift's last 2 prescribed sessions were both trained in Muscle
+  growth, completed every set asked, stayed inside the rep range, and logged effort (RIR on at least half the sets)
+  averaging 2 or more in reserve. An added set that was completed is held. One left undone is withdrawn. At most two
+  added rows a session and one a muscle. Never in Intensification or Peak, and never with a Time Mode chosen for that
+  day.
+- **The week.** Weekly workload counts a set once for each muscle an exercise mainly trains and half for each it
+  supports (`musclesForExercise`; never every compound set as a full set for every muscle). Days already gone count
+  what was logged, missed days count nothing, and the rest of the week counts as planned. Over the ceiling, one set
+  comes off a row from what is still to come: added sets first, then accessories, then compounds, the latest session
+  first. Trimming stops at the ceiling, and the main lift never gives a set. Adds are judged against the planned week,
+  so a missed day never opens room for more.
+- **A session that is not the week's planned one** (a library workout, a second session) is decided on its own rows
+  against the week without the session it replaces.
+
+**Where it sits.** Inside the two resolvers D185 uses: after the focus in `applySessionFocus` (never on a personal
+deload), and after the block's phase in `getProgramWorkoutForDate` (`programVolumeOf`; never on a week set by hand). So
+Today, Train, the picker, the guide, objectives, Start, `planSessionLift` and D125 all read one count. Time Mode
+(`compressWorkoutForTime`) runs after it and only shortens. `computeWorkoutDuration` reads the session as it will be
+trained. A light session and a personal or block deload are the deload of the plan's count, never of an adapted one.
+After them the full count resumes, with no rebound. The week's plan is cached (`volumeWeekPlan`). The cache is dropped
+with the history, the program, the plan and the schedule.
+
+**E148, closed.** In 10.109 a program week set by hand kept its numbers at `getProgramWorkoutForDate`, but
+`sessionOnDate` applied the focus again downstream, so Today, objectives and Start showed the focus's rep ranges. The
+template is now marked decided (`focusApplied: { kind: 'plan', week: true }`).
+
+**Words.** On Today, one line when counts moved ("Sets for muscle growth. Bench Press +1 · Overhead Press +1"), never on
+a light day, and no new button. In View workout, a moved row's count beside the plan's ("5 × 6–10 · plan 4") and its
+reason. In the workout, once under Sets ("5 working sets · 1 added for muscle growth", "· matching the sets you've
+been completing", "· Strength keeps this exercise to 3", "· weekly chest work is covered"), and only while the row
+holds the count LOOP chose (a further Time Mode cut is not LOOP's to explain). On the Focus sheet: Sets — what LOOP
+does for this focus, "Keep my plan's sets", and this week's sets per muscle with the focus's band.
+
+**Stored.** Nothing new for a plan athlete. A saved row LOOP moved carries `rx.planSets` (the plan's count) beside
+`rx.sets` (what was asked), so the next session reads its own history and no other memory is needed. The draft carries
+the count and the reason, so a resumed workout still says them. "Keep my plan's sets" is `athleteProfile.focus.sets =
+'plan'`: absent means LOOP adjusts, a focus switch keeps it, a backup carries it. No storage key, no schema change, no
+migration, no stored workout rewritten.
+
+**Reward integrity.** Session Score judges what LOOP asked (`rx.sets`): completing an added set's full count is full
+completion, and fewer sets than asked is never shown as complete. XP, records, Mastery, "Trained this week", the
+quality score, objectives and the D49 / D125 / D85 engines are 10.109's word for word. "Train today's workout" counts
+when any work is logged that day, which is its stated condition. The D185 report of one exercise in eight completing it
+is that rule, not a defect, so it was left unchanged.
+
+**Contract 312** (a scenario matrix: 10.109 read back to the byte; "your plan" and "Keep my plan's sets" against
+10.109's own functions; caps; reductions and their hysteresis; adds and every condition that withholds one; the
+weekly ceiling to the set; programs and their phases; a hand-set week; light sessions and deloads; one count
+everywhere; time; start-to-save through LOOP's own sheet; XP and records; the stored choice; the words). The rig is
+`qa/d186-volume.js`.

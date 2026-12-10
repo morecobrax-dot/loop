@@ -2461,6 +2461,19 @@ body.first-use{ padding-bottom: 0; }
 #focusActions.fo-stack > button{ width: 100%; flex: 0 0 auto; }
 .tw-light-note{ margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-dim); }
 .tw-light-note b{ color: var(--warning); font-weight: 700; }
+/* D186 — the sets LOOP moved: a quiet line, said once where the sets are */
+.tw-vol-note{ margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-dim); }
+.tw-vol-note b{ color: var(--accent); font-weight: 700; }
+.ex-sets-why{ margin: var(--space-1) 0 0; font-size: 12px; line-height: 1.4; color: var(--text-dim); }
+.td-vol{ color: var(--accent); font-family: 'Inter', sans-serif; font-size: 12px; }
+.td-vol-list{ list-style: none; margin: 0 0 var(--space-2); padding: 0; display: grid; gap: 4px; font-size: var(--fs-meta); line-height: 1.45; color: var(--text-dim); }
+.td-vol-list b{ color: var(--text); font-weight: 600; }
+.fdd-vol{ margin-top: 10px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--border-quiet); }
+.fdd-vol-h{ font-size: 12px; font-weight: 700; color: var(--text-dim); }
+.fdd-vol-g{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin-top: 8px; }
+.fdd-vol-r{ display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text-dim); }
+.fdd-vol-r b{ color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
+.fdd-vol-s{ margin-top: 8px; font-size: 12px; line-height: 1.45; color: var(--text-faint); }
 .tw-change-light[aria-pressed="true"]{ color: var(--warning); border-color: var(--warning); }
 /* Today's quiet line of changes holds three when Light is offered: spaced after each, so a wrapped one starts flush */
 #todayWorkout .tw:has(> .tw-cta) > .tw-actions:has(> .tw-change-light) > .tw-change.tw-change:not(:first-child){ margin: 6px 22px 0 0; }
@@ -24639,6 +24652,31 @@ const LOOP_UPDATES = [
     changes: [
       'Nothing changes until you choose a focus: your workouts, records, XP and programs are exactly as they were'
     ]
+  },
+  {
+    id: 'v10-110',
+    version: 'LOOP 10.110',
+    title: 'Sets That Fit Your Training',
+    date: '2026-12-10',
+    swVersion: 'loop-v287',
+    summary: 'With a training focus, LOOP now adjusts how many working sets each exercise asks for, but only when your training gives a reason. It adds a set where your week is short for muscle growth and you’ve been finishing with reps to spare, and takes one away when sets keep being missed or a muscle already has plenty this week.',
+    newFeatures: [
+      'Muscle growth adds one working set to a lift when your planned week gives that muscle fewer than 10 sets and your last two sessions of it were completed with 2 or more reps in reserve',
+      'A lift where you’ve missed sets in 2 of your last 3 sessions asks for one set fewer, and gets it back once you complete it',
+      'Keep my plan’s sets: one tap on the Focus sheet keeps every set count exactly as your plan writes it'
+    ],
+    improvements: [
+      'Today says in one line which sets changed, View workout shows each one beside your plan’s count, and the workout says why under Sets',
+      'The Focus sheet shows this week’s sets per muscle: what you’ve trained plus what’s still planned',
+      'Strength keeps accessories to 3 sets and Endurance keeps every lift to 4 or fewer, so higher reps don’t mean more sets',
+      'Workout time estimates count the sets you’ll actually do'
+    ],
+    bugFixes: [
+      'A program week you set by hand now keeps its rep ranges on Today and in objectives, not only in the week view'
+    ],
+    changes: [
+      'Sets never change under “Your plan”, in a deload or a light session, or in a week you set by hand. Your past workouts, records and XP are unchanged'
+    ]
   }
 ];
 
@@ -28417,6 +28455,7 @@ async function loadPlanData(id){
 
 async function persistPlanData(){
   invalidateRepRangeCache();
+  invalidateVolumeCache();   // D186 — the week's set plan is read from these sessions
   /* D80B — says whether the write landed, so saving a shared workout never
      reports success for a copy that is not on the phone. Every other caller
      ignores the answer, exactly as before. */
@@ -28721,6 +28760,7 @@ async function persistSchedule(){
   // The schedule defines the planned-session baseline the consistency % is
   // measured against, so a schedule change must invalidate that cache too.
   invalidateConsistencyCache();
+  invalidateVolumeCache();   // D186 — and the week the set plan is read over
   try{ await LOOPStore.set('schedule:' + selectedPlanId, JSON.stringify(schedule)); }catch(e){}
 }
 
@@ -30621,6 +30661,7 @@ function invalidateSortedLogCache(){
   // Mastery is derived from the same log; a stale index would show a level the
   // history no longer supports.
   if(typeof invalidateAllMasteryCaches === 'function') invalidateAllMasteryCaches();
+  invalidateVolumeCache();   // D186 — and the week's set plan
   // D91 — every lift's PR mode, and its record, are derived from the same log, once.
   if(typeof invalidatePRCaches === 'function') invalidatePRCaches();
   // D96C-3 — each workout's grouping into one performance per lift.
@@ -38502,7 +38543,7 @@ function renderTodayWorkout(){
       ${first ? `<div class="tw-name">${escapeHtml(first.name)}</div>` : ''}
       ${muscles ? `<div class="tw-muscles">${muscles}</div>` : ''}
       <div class="tw-meta">${meta}</div>
-      ${timeModeNoteHtml(first)}${first ? lightSessionNoteHtml(todayStr) : ''}
+      ${timeModeNoteHtml(first)}${first ? lightSessionNoteHtml(todayStr) : ''}${first ? volumeNoteHtml(first) : ''}
       ${cta}
       ${first ? `<div class="tw-actions">
         <button class="tw-change" onclick="openTrainDetail('${cat}','${first.id}','${todayStr}')">${twActionLabel('View workout', 'View')}</button>
@@ -43802,8 +43843,9 @@ function renderTrainDetail(){
     <div class="td-figure">${bodyDiagramSvg(shown)}</div>
     ${muscleFocusChipsHtml(shown)}
     ${key.date ? guideSessionBlockHtml(key.date) : ''}<h3 class="td-k">Exercises</h3>
+    ${volumeDetailNoteHtml(shown)}
     <div class="tpl-ex-list">${exercises.map(ex =>
-      `<div class="tpl-ex-row"><span>${escapeHtml(ex.name)}</span><span>${escapeHtml(String(ex.sets))} × ${escapeHtml(String(ex.reps))}</span></div>`).join('')}</div>
+      `<div class="tpl-ex-row"><span>${escapeHtml(ex.name)}</span><span>${escapeHtml(String(ex.sets))} × ${escapeHtml(String(ex.reps))}${ex.setsFrom != null && parseInt(ex.sets, 10) !== Number(ex.setsFrom) ? `<span class="td-vol"> · plan ${escapeHtml(String(ex.setsFrom))}</span>` : ''}</span></div>`).join('')}</div>
     ${profile ? `<div class="tpl-radar-col">${radarSvg(profile)}</div>` : ''}
     ${muscleFocusHtml(shown)}`;
 }
@@ -56373,6 +56415,10 @@ function getProgramWorkoutForDate(dateStr, program){
   if(template && Array.isArray(template.exercises) && !entry.weekEdit && !template.focusApplied){
     const fk = trainingFocusOn(day);
     if(fk !== 'plan') template = Object.assign({}, template, { exercises: deriveFocusPrescription(template.exercises, fk), focusApplied: { kind: fk, deload: false } });
+  } else if(template && Array.isArray(template.exercises) && entry.weekEdit && !template.focusApplied && trainingFocusOn(day) !== 'plan'){
+    /* D186 (E148) — and marked as decided, so no later reading (sessionOnDate: Today, objectives, Start) applies the
+       focus over the week the athlete set by hand */
+    template = Object.assign({}, template, { focusApplied: { kind: 'plan', deload: false, week: true } });
   }
   /* D85 — and then the phase the athlete's block actually stands in, applied
      last and in one place, so what Today shows, what the week map draws, what
@@ -56383,11 +56429,18 @@ function getProgramWorkoutForDate(dateStr, program){
     phase = tp.phase;
     if(tp.apply && !entry.weekEdit){   // D159 — the athlete set this week's numbers with the phase already in them
       return { entry, category: entry.category, week, phase,
-        template: Object.assign({}, template,
-          { exercises: deriveEffectivePrescription(template.exercises, tp.phase) }) };
+        template: programVolumeOf(Object.assign({}, template,
+          { exercises: deriveEffectivePrescription(template.exercises, tp.phase) }), entry, day, tp.phase) };
     }
   }
-  return { entry, template, category: entry.category, week: week, phase };
+  return { entry, template: programVolumeOf(template, entry, day, phase), category: entry.category, week: week, phase };
+}
+/* D186 — a program session's working sets as the athlete's training supports them, after its phase (so a Peak's or an
+   Intensification's own counts are the start, and nothing is added in either); never in a week set by hand (D159), a
+   deload, or "your plan". */
+function programVolumeOf(template, entry, day, phase){
+  if(!template || !Array.isArray(template.exercises) || (entry && entry.weekEdit) || !template.focusApplied || template.focusApplied.kind === 'plan') return template;
+  return applyFocusVolume(template, day, phase);
 }
 function programTrainingDayCount(program){
   const s = getProgramSchedule(program);
@@ -56405,7 +56458,7 @@ let _phaseRxCache = null;      // D85 — the phase a date's prescription is res
    embeds it. Whatever makes a program available or changes it — loadPrograms()
    after a launch, and every commitProgramChange() — passes through here, so the
    two day-long memos are dropped HERE, before any caller redraws. */
-function invalidateProgramCache(){ _programProgressCache = null; _planFulfillCache = null; _blockStateCache = null; _phaseRxCache = null; invalidateConsistencyCache(); invalidateContextCache(); }
+function invalidateProgramCache(){ _programProgressCache = null; _planFulfillCache = null; _blockStateCache = null; _phaseRxCache = null; invalidateConsistencyCache(); invalidateContextCache(); invalidateVolumeCache(); }
 
 function getProgramProgress(program, todayStr){
   const p = program || getActiveProgram();
@@ -57754,7 +57807,8 @@ function deriveEffectivePrescription(exercises, phase, opts){
      strength   primary 3–6,   secondary 6–8,   accessory 8–12
      growth     primary 6–10,  secondary 8–12,  accessory 10–15
      endurance  primary 12–15, secondary 12–15, accessory 15–20
-   Sets and effort stay the program's (D186 adapts sets). Bodyweight, timed,
+   Sets start as the program writes them; D186 adjusts a count only on evidence
+   (FOCUS_VOLUME, below). Effort stays the program's. Bodyweight, timed,
    distance and assisted rows keep their prescription: their numbers mean
    something else. A never-primary movement is never given heavy low reps,
    because role already vetoes it (NEVER_PRIMARY_IDS).
@@ -57844,7 +57898,8 @@ function focusStateOf(profile){
     at: typeof f.at === 'string' ? f.at : null,
     runs: Array.isArray(f.runs) ? f.runs.filter(r => r && TRAINING_FOCUS.kinds[r.kind] && focusIsoDate(r.from) && focusIsoDate(r.to)) : [],
     deloads: Array.isArray(f.deloads) ? f.deloads.filter(d => d && focusIsoDate(d.from) && focusIsoDate(d.to) && d.from <= d.to) : [],
-    declines: Array.isArray(f.declines) ? f.declines.filter(d => d && focusIsoDate(d.on)) : []
+    declines: Array.isArray(f.declines) ? f.declines.filter(d => d && focusIsoDate(d.on)) : [],
+    ...(f.sets === 'plan' ? { sets: 'plan' } : {})   // D186 — "Keep my plan's sets"; absent = LOOP adjusts them
   };
 }
 function trainingFocus(){ return focusStateOf(typeof athleteProfile === 'undefined' ? null : athleteProfile); }
@@ -57892,7 +57947,9 @@ function applySessionFocus(tpl, dateStr){
   let ex = tpl.exercises;
   if(dl) ex = deriveEffectivePrescription(ex, 'deload');
   ex = deriveFocusPrescription(ex, kind);
-  return Object.assign({}, tpl, { exercises: ex, focusApplied: { kind, deload: dl } });
+  /* D186 — then the working sets the athlete's training supports (never in a deload; a light session is lighter on top
+     of the plan's own count, applied after this) */
+  return applyFocusVolume(Object.assign({}, tpl, { exercises: ex, focusApplied: { kind, deload: dl } }), d, dl ? 'deload' : null);
 }
 /* The session the athlete starts when they chose a light one: the deload prescription for this one workout. */
 function applyLightSession(tpl){
@@ -57906,6 +57963,351 @@ function sessionOnDate(tpl, dateStr){
   let t = applySessionFocus(tpl, d);
   if(t && lightSessionOn(d)) t = applyLightSession(t);
   return t;
+}
+
+/* =========================================================
+   ADAPTIVE TRAINING VOLUME  (D186)
+   ---------------------------------------------------------
+   How many working sets a row asks for, under a focus. The number starts as the
+   plan writes it and moves only for a reason LOOP can show from the athlete's
+   own training — never because a focus was chosen:
+
+   CAP     a focus's ceiling for one exercise by its part in the session
+           (focusRoleOf). Strength keeps accessories to 3; no exercise is
+           asked for more than 5 (ACSM 2026: strength gains flatten beyond
+           ~2–3 sets an exercise; growth is driven by the WEEK's sets).
+   REDUCE  one set fewer when, in 2 of the lift's last 3 prescribed sessions,
+           fewer working sets were completed than LOOP asked for. A light
+           session or a deload is set aside (isDeloadWorkout), so choosing an
+           easier day never counts against the athlete.
+   ADD     one set more, Muscle growth only, when the row's main muscle is
+           under-trained for growth this week (under 10 weekly sets: the
+           minimum the ACSM review finds effective) AND the lift's last 2
+           prescribed sessions — both in Muscle growth — completed every set
+           at or above the range's floor with logged effort averaging 2 or
+           more reps in reserve. Never 2 at once, at most 2 rows a session and
+           1 a muscle, never in Intensification or Peak, never with a Time
+           Mode chosen.
+   WEEK    a muscle's weekly sets (a set counts 1 for the muscles its exercise
+           mainly trains and 0.5 for the ones it supports — never a full set
+           for everything a compound recruits) above the focus's ceiling
+           (growth 20, strength 15, endurance 15) are trimmed one set a row
+           from the sessions still to come: added sets first, then
+           accessories, then other compounds, latest first; the main lift
+           never. Days already trained count as logged, missed days as zero —
+           so a light or missed week never makes later sessions heavier.
+
+   HYSTERESIS: a change LOOP made is held until the evidence clearly reverses.
+   An added set stays while the muscle is still under-trained and the last
+   session completed it; a removed set stays while any of the last 3 sessions
+   missed and comes back after 3 complete ones. Read from what was saved
+   (rx.sets, and rx.planSets when LOOP changed the count), so nothing new is
+   stored to remember it.
+
+   Holds the written count: Your plan, "Keep my plan's sets", a week set by hand
+   (D159), any deload, a light session, rows a focus does not move (bodyweight,
+   timed, distance, assisted), and anything without enough evidence. A past
+   date is read as of that date. D49, D125 and planSessionLift are unchanged:
+   they read the count they are given.
+   ========================================================= */
+const FOCUS_VOLUME = {
+  version: 1,
+  indirect: 0.5,      // a supporting muscle's share of a set
+  floor: 2,           // no reduction goes under 2 working sets
+  cap: {
+    growth:    { primary: 5, secondary: 4, accessory: 4 },
+    strength:  { primary: 5, secondary: 4, accessory: 3 },
+    endurance: { primary: 4, secondary: 4, accessory: 3 }
+  },
+  week: {
+    growth:    { low: 10, ceiling: 20 },
+    strength:  { low: null, ceiling: 15 },
+    endurance: { low: null, ceiling: 15 }
+  },
+  add: { sessions: 2, rir: 2, perSession: 2 },
+  reduce: { window: 3, misses: 2 }
+};
+function focusSetsMode(){ return trainingFocus().sets === 'plan' ? 'plan' : 'adapt'; }
+var _volumeCache = null, _volumeBusy = false, _volumeMuscles = null;   // var: invalidateProgramCache may run before this line
+function invalidateVolumeCache(){ _volumeCache = null; _volumeMuscles = null; }
+/* The muscles one set of an exercise counts toward: 1 for each it mainly trains, 0.5 for each it supports. */
+function volumeMusclesOf(name){
+  const k = loggedExerciseKey(String(name || ''));
+  if(!_volumeMuscles) _volumeMuscles = {};
+  if(_volumeMuscles[k]) return _volumeMuscles[k];
+  let m = { primary: [], secondary: [] };
+  try{ m = musclesForExercise(name) || m; }catch(e){}
+  const direct = (m.primary || []).filter(x => MUSCLE_LABELS[x]);
+  const support = (m.secondary || []).filter(x => MUSCLE_LABELS[x] && direct.indexOf(x) === -1);
+  return (_volumeMuscles[k] = { direct, support, main: direct[0] || null });
+}
+function volumeAdd(acc, name, sets){
+  if(!sets || !Number.isFinite(sets)) return;            // a negative count takes a trimmed set back out
+  const m = volumeMusclesOf(name);
+  m.direct.forEach(x => { acc[x] = (acc[x] || 0) + sets; });
+  m.support.forEach(x => { acc[x] = (acc[x] || 0) + sets * FOCUS_VOLUME.indirect; });
+}
+/* A logged workout's working sets per exercise: the set filter "Trained this week" uses (deriveMuscleSetsBetween). */
+function volumeLoggedSets(ex){
+  if(!ex || ex.skipped) return 0;
+  return (ex.sets || []).filter(st => isWorkingSet(st) !== false && !(st && st.completed === false) && parseFloat(st && st.reps) > 0).length;
+}
+/* A lift's last prescribed sessions before a date, newest first: what LOOP asked (rx.sets, and rx.planSets when it changed
+   the count) against the working sets completed, the lowest reps and the logged reserve. Set-aside workouts are not read. */
+function volumeLiftEvidence(name, beforeDate){
+  const key = loggedExerciseKey(String(name || ''));
+  const out = [];
+  for(const l of sortedLog()){
+    if(!l || !(l.date < beforeDate) || isDeloadWorkout(l)) continue;
+    let rows = null;
+    try{ rows = workoutExerciseRows(l, key); }catch(e){ rows = null; }
+    rows = (rows || []).filter(r => r && !r.skipped);
+    if(!rows.length) continue;
+    let rx = 0, plan = 0, known = true, done = 0, low = Infinity, rirs = [], reps = null;
+    rows.forEach(r => {
+      const x = r.rx || null;
+      if(!(x && Number(x.sets) > 0)){ known = false; return; }
+      rx += Number(x.sets);
+      plan += Number(x.planSets) > 0 ? Number(x.planSets) : Number(x.sets);
+      if(reps === null && x.reps) reps = String(x.reps);
+      (r.sets || []).forEach(st => {
+        if(isWorkingSet(st) === false || (st && st.completed === false)) return;
+        const p = performedReps(st && st.reps);
+        if(p === null) return;
+        done++;
+        low = Math.min(low, p);
+        const ri = parseFloat(st.rir);
+        if(Number.isFinite(ri)) rirs.push(ri);
+      });
+    });
+    if(!known) continue;   // a workout LOOP did not prescribe says nothing about LOOP's count
+    out.push({ date: l.date, focus: workoutFocusTag(l), rx, plan, done, low: done ? low : null, reps,
+      rir: rirs.length && rirs.length * 2 >= done ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null });
+    if(out.length >= FOCUS_VOLUME.reduce.window) break;
+  }
+  return out;
+}
+/* One row on its own: the cap, then a reduction the evidence holds, and whether the evidence would support one more. */
+function volumeRowDecision(ex, list, i, kind, dateStr){
+  const n0 = parseInt(ex.sets, 10);
+  const role = focusRoleOf(list, i);
+  const cap = FOCUS_VOLUME.cap[kind][role];
+  const out = { n0, n: n0, role, why: null, addable: false, heldAdd: false };
+  if(n0 > cap){ out.n = cap; out.why = 'cap'; }
+  const ev = volumeLiftEvidence(ex.name, dateStr);
+  const misses = ev.filter(s => s.done < s.rx).length;
+  const latest = ev[0] || null;
+  const reduce = misses >= FOCUS_VOLUME.reduce.misses || (latest && latest.rx < latest.plan && misses >= 1);
+  if(reduce){
+    const to = Math.max(FOCUS_VOLUME.floor, n0 - 1);
+    if(to < out.n){ out.n = to; out.why = 'misses'; }
+    return out;
+  }
+  if(kind !== 'growth' || out.n !== n0 || n0 >= cap) return out;
+  /* held: LOOP added a set last time and it was completed */
+  if(latest && latest.rx > latest.plan && latest.done >= latest.rx){ out.addable = true; out.heldAdd = true; return out; }
+  const need = FOCUS_VOLUME.add.sessions;
+  const last = ev.slice(0, need);
+  out.addable = last.length === need && last.every(s => {
+    const r = parseRepRange(s.reps || ex.reps);
+    return s.focus === 'growth' && s.done >= s.rx && s.rir !== null && s.rir >= FOCUS_VOLUME.add.rir && (!r || (s.low !== null && s.low >= r.min));
+  });
+  return out;
+}
+/* The week's sessions as their resolvers give them WITHOUT this layer (the program's day, else the plan's), so a
+   session's sets can be judged against the week it sits in without asking itself. */
+function volumeWeekBase(monday){
+  const out = [];
+  let running = false;
+  try{ running = hasActiveProgram(); }catch(e){ running = false; }
+  _volumeBusy = true;
+  try{
+    for(let i = 0; i < 7; i++){
+      const d = civilAddDays(monday, i);
+      const s = { date: d, tpl: null, phase: null, held: false };
+      try{
+        const pd = running ? getProgramWorkoutForDate(d) : null;
+        if(pd){
+          if(pd.entry && pd.entry.type === 'workout' && pd.template){ s.tpl = pd.template; s.phase = pd.phase || null; s.held = !!pd.entry.weekEdit; }
+        } else {
+          const cat = schedule && schedule[DAY_ORDER[i]];
+          if(cat && cat !== 'rest'){ s.tpl = applySessionFocus((getTemplates(cat) || [])[0] || null, d); s.phase = personalDeloadOn(d) ? 'deload' : null; }
+        }
+      }catch(e){ s.tpl = null; }
+      out.push(s);
+    }
+  } finally { _volumeBusy = false; }
+  return out;
+}
+/* THE WEEK'S SET PLAN for the week a date sits in, as of that date (today for today and later): every remaining planned
+   session's rows decided together, so two sessions never both trim, or both add, for the same muscle. */
+function volumeWeekPlan(dateStr){
+  const today = localDateStr();
+  const d = dateStr || today;
+  const cut = d < today ? d : today;
+  const monday = civilMonday(d);
+  const kind = trainingFocusOn(d);
+  const key = [cut, monday, kind, focusSetsMode(), selectedWorkoutMinutes, timeModeDay, lightSessionDay].join('|');
+  if(_volumeCache && _volumeCache.key === key) return _volumeCache.value;
+  const spec = FOCUS_VOLUME.week[kind] || { low: null, ceiling: Infinity };
+  const base = volumeWeekBase(monday);
+  const fixed = {}, logged = {};
+  (workoutLog || []).forEach(l => { if(l && l.date >= monday && l.date <= civilAddDays(monday, 6)) (logged[l.date] = logged[l.date] || []).push(l); });
+  const sessions = [];
+  base.forEach(s => {
+    const done = s.date < cut || (s.date === today && cut === today && logged[s.date]);
+    if(done){ (logged[s.date] || []).forEach(l => (l.exercises || []).forEach(ex => volumeAdd(fixed, ex.name, volumeLoggedSets(ex)))); return; }
+    if(!s.tpl || !Array.isArray(s.tpl.exercises)) return;
+    const list = s.tpl.exercises;
+    const moving = kind !== 'plan' && !s.held && s.phase !== 'deload' && !(s.date === today && lightSessionOn(today)) && trainingFocusOn(s.date) === kind;
+    const noAdd = s.phase === 'intensification' || s.phase === 'peak' || (s.date === today && selectedWorkoutMinutes !== null && timeModeDay === today);
+    const rows = list.map((ex, i) => {
+      const n0 = parseInt(ex.sets, 10);
+      if(!moving || !(n0 > 0) || !focusRowEligible(ex)) return { name: ex.name, n0, n: n0 > 0 ? n0 : 0, fixed: true };
+      const r = volumeRowDecision(ex, list, i, kind, s.date);
+      r.name = ex.name;
+      if(noAdd) r.addable = false;
+      return r;
+    });
+    sessions.push({ date: s.date, names: list.map(e => e.name), rows });
+  });
+  const W = () => { const acc = Object.assign({}, fixed); sessions.forEach(s => s.rows.forEach(r => volumeAdd(acc, r.name, r.n))); return acc; };
+  const before = W();
+  /* the week as the plan writes it, every day trained as written: what "under-trained" is judged against, so a missed or
+     light day never opens room for more */
+  const planWeek = {};
+  base.forEach(s => { if(s.tpl && Array.isArray(s.tpl.exercises)) s.tpl.exercises.forEach(ex => volumeAdd(planWeek, ex.name, parseInt(ex.sets, 10) || 0)); });
+  /* ADD — a muscle the planned week leaves under the growth minimum, by as many sets as it is short (one a row, two a
+     session, one a muscle a session) */
+  if(spec.low){
+    const room = {};
+    Object.keys(MUSCLE_LABELS).forEach(m => { room[m] = Math.max(0, Math.ceil(spec.low - (planWeek[m] || 0))); });
+    sessions.forEach(s => {
+      let added = 0;
+      const seen = {};
+      s.rows.forEach(r => {
+        if(!r.addable || added >= FOCUS_VOLUME.add.perSession) return;
+        const m = volumeMusclesOf(r.name).main;
+        if(!m || seen[m] || !(room[m] > 0) || (before[m] || 0) + 1 > spec.ceiling) return;
+        r.n = r.n0 + 1; r.why = 'added'; room[m]--; seen[m] = true; added++;
+      });
+    });
+  }
+  /* WEEK — over the ceiling: one set a row from what is still to come, added sets first, the main lift never */
+  const now = W();
+  const order = { added: 0, accessory: 1, secondary: 2 };
+  for(let guard = 0; guard < 200; guard++){
+    const over = Object.keys(now).filter(m => now[m] > spec.ceiling + 1e-9).sort((a, b) => (now[b] - spec.ceiling) - (now[a] - spec.ceiling) || a.localeCompare(b))[0];
+    if(!over) break;
+    const cands = [];
+    sessions.forEach((s, si) => s.rows.forEach((r, ri) => {
+      if(r.fixed || r.trimmed || volumeMusclesOf(r.name).direct.indexOf(over) === -1) return;
+      const rank = r.why === 'added' ? order.added : order[r.role];
+      if(rank === undefined || (r.why !== 'added' && r.n <= FOCUS_VOLUME.floor)) return;
+      cands.push({ r, si, ri, rank });
+    }));
+    if(!cands.length){ now[over] = -Infinity; continue; }   // nothing left that may give a set: the rest stays as written
+    cands.sort((a, b) => a.rank - b.rank || b.si - a.si || b.ri - a.ri);
+    const c = cands[0].r;
+    volumeAdd(now, c.name, -1);
+    c.trimmed = true;
+    if(c.why === 'added'){ c.n = c.n0; c.why = null; }
+    else { c.n -= 1; c.why = 'week'; c.over = over; }
+  }
+  const value = { key, kind, cut, monday, spec, fixed, before, planWeek, after: W(), byDate: {} };
+  sessions.forEach(s => { value.byDate[s.date] = s; });
+  _volumeCache = { key, value };
+  return value;
+}
+/* A session that is not the week's planned one for its date (a library workout, a session already trained today): its
+   own rows decided against the week as planned, trimmed only against what the week already holds. */
+function volumeLoneSession(tpl, dateStr, phase, plan){
+  const kind = plan.kind, spec = plan.spec;
+  const list = tpl.exercises;
+  const noAdd = phase === 'intensification' || phase === 'peak' || (dateStr === localDateStr() && selectedWorkoutMinutes !== null && timeModeDay === dateStr);
+  const rows = list.map((ex, i) => {
+    const n0 = parseInt(ex.sets, 10);
+    if(!(n0 > 0) || !focusRowEligible(ex)) return { name: ex.name, n0, n: n0 > 0 ? n0 : 0, fixed: true };
+    const r = volumeRowDecision(ex, list, i, kind, dateStr);
+    r.name = ex.name;
+    return r;
+  });
+  const acc = Object.assign({}, plan.after);
+  const own = plan.byDate[dateStr];   // trained instead of the date's planned session, never on top of it
+  if(own) own.rows.forEach(r => volumeAdd(acc, r.name, -r.n));
+  rows.forEach(r => volumeAdd(acc, r.name, r.n));
+  if(spec.low && !noAdd){
+    let added = 0;
+    const seen = {};
+    rows.forEach(r => {
+      const m = volumeMusclesOf(r.name).main;
+      if(!r.addable || added >= FOCUS_VOLUME.add.perSession || !m || seen[m] || !((plan.planWeek[m] || 0) < spec.low) || (acc[m] || 0) + 1 > spec.ceiling) return;
+      r.n = r.n0 + 1; r.why = 'added'; seen[m] = true; added++; volumeAdd(acc, r.name, 1);
+    });
+  }
+  for(let i = rows.length - 1; i >= 0; i--){
+    const r = rows[i];
+    if(r.fixed || r.role === 'primary') continue;
+    const over = volumeMusclesOf(r.name).direct.find(m => acc[m] > spec.ceiling + 1e-9);
+    if(!over) continue;
+    if(r.why === 'added'){ r.n = r.n0; r.why = null; volumeAdd(acc, r.name, -1); continue; }
+    if(r.n <= FOCUS_VOLUME.floor) continue;
+    r.n -= 1; r.why = 'week'; r.over = over; volumeAdd(acc, r.name, -1);
+  }
+  return rows;
+}
+/* THE LAYER. A session in, the same session out with each moved row's count and the written one (setsFrom) and why. */
+function applyFocusVolume(tpl, dateStr, phase){
+  if(_volumeBusy || !tpl || !Array.isArray(tpl.exercises) || !tpl.exercises.length || tpl.volumeApplied) return tpl;
+  const d = dateStr || localDateStr();
+  const kind = trainingFocusOn(d);
+  if(kind === 'plan' || !FOCUS_VOLUME.cap[kind] || focusSetsMode() === 'plan') return tpl;
+  if(phase === 'deload' || personalDeloadOn(d) || lightSessionOn(d)) return tpl;
+  let rows = null;
+  try{
+    const plan = volumeWeekPlan(d);
+    const mine = plan.byDate[d];
+    rows = mine && mine.names.length === tpl.exercises.length && mine.names.every((n, i) => n === tpl.exercises[i].name)
+      ? mine.rows : volumeLoneSession(tpl, d, phase, plan);
+  }catch(e){ return tpl; }
+  if(!rows.some(r => !r.fixed && r.n !== r.n0)) return tpl;
+  const list = tpl.exercises;
+  return Object.assign({}, tpl, { volumeApplied: { kind }, exercises: list.map((ex, i) => {
+    const r = rows[i];
+    if(!r || r.fixed || r.n === r.n0) return ex;
+    return Object.assign({}, ex, { sets: r.n, setsFrom: r.n0, setsTo: r.n, setsWhy: r.why === 'week' ? 'week:' + r.over : r.why });
+  }) });
+}
+/* What a moved row says, once, where its sets are shown: "4 working sets · 1 added for muscle growth". */
+function volumeWhyText(ex, kind){
+  if(!ex || ex.setsFrom == null || !ex.setsWhy) return '';
+  const n = parseInt(ex.sets, 10);
+  const head = n + ' working set' + (n === 1 ? '' : 's');
+  const why = String(ex.setsWhy);
+  const label = focusLabel(kind || trainingFocusOn()).toLowerCase();
+  if(why === 'added') return head + ' · 1 added for ' + label;
+  if(why === 'misses') return head + ' · matching the sets you’ve been completing';
+  if(why === 'cap') return head + ' · ' + focusLabel(kind || trainingFocusOn()) + ' keeps this exercise to ' + n;
+  if(why.indexOf('week:') === 0){ const m = why.slice(5); return head + ' · weekly ' + (MUSCLE_LABELS[m] || m).toLowerCase() + ' work is covered'; }
+  return '';
+}
+/* A session's moved rows, for the lines that summarise it (Today, Train's detail). */
+function volumeChangesOf(tpl){
+  return (tpl && tpl.exercises || []).filter(ex => ex && ex.setsFrom != null && parseInt(ex.sets, 10) !== Number(ex.setsFrom));
+}
+/* The week as the Focus sheet shows it: each muscle the week trains, its sets (supporting work at half), against the band. */
+function volumeWeekSummary(dateStr){
+  const d = dateStr || localDateStr();
+  const kind = trainingFocusOn(d);
+  if(kind === 'plan' || !FOCUS_VOLUME.week[kind]) return null;
+  let plan = null;
+  try{ plan = volumeWeekPlan(d); }catch(e){ return null; }
+  const rows = Object.keys(plan.after).filter(m => MUSCLE_LABELS[m] && plan.after[m] > 0)
+    .map(m => ({ id: m, label: MUSCLE_LABELS[m], sets: Math.round(plan.after[m] * 2) / 2 }))
+    .sort((a, b) => b.sets - a.sets || a.label.localeCompare(b.label));
+  let added = 0, eased = 0;
+  Object.keys(plan.byDate).forEach(k => plan.byDate[k].rows.forEach(r => { if(!r.fixed && r.n > r.n0) added++; else if(!r.fixed && r.n < r.n0) eased++; }));
+  return { kind, spec: plan.spec, rows, added, eased };
 }
 
 /* ---------- a new rep zone's first weight ----------
@@ -65071,7 +65473,7 @@ function renderFocusSheet(){
       <div class="ba-sec">What changes</div>
       <p class="ba-text">${escapeHtml(to === 'plan'
         ? 'From today, every session is exactly as your plan or program writes it.'
-        : 'From today, your loaded exercises use ' + k.label + ' rep ranges: ' + focusZonesText(to).replace(/^Main/, 'main') + '. Sets and effort stay as your plan writes them. Bodyweight, timed and assisted exercises don’t change.')}</p>
+        : 'From today, your loaded exercises use ' + k.label + ' rep ranges: ' + focusZonesText(to).replace(/^Main/, 'main') + '. Sets start as your plan writes them and change only when your training shows a reason; effort stays as written. Bodyweight, timed and assisted exercises don’t change.')}</p>
       ${to === 'plan' ? '' : `<div class="ba-sec">Your weights</div>
       <p class="ba-text">Where a lift’s new range is far from what you last did, LOOP estimates a starting weight from your last session, with a couple of reps in reserve. After that it progresses as usual.</p>`}
       ${k.weeks ? `<div class="ba-sec">How long</div><p class="ba-text">${escapeHtml('LOOP recommends ' + k.weeks.min + '–' + k.weeks.max + ' weeks, then a lighter week or a change of focus.')}</p>` : ''}
@@ -65151,6 +65553,7 @@ function renderFocusSheet(){
     <div class="fdd-now"><span class="fdd-k">Now</span><span class="fdd-phase">${escapeHtml(cur.label)}</span>
       <span class="fdd-purpose">${escapeHtml(cur.note)}</span>${meta ? `<span class="fdd-meta">${escapeHtml(meta)}</span>` : ''}</div>
     <div class="fdd-sec">Choose a focus</div><div class="fo-kinds">${kinds}</div>
+    ${f.kind !== 'plan' && FOCUS_VOLUME.cap[f.kind] ? focusSetsHtml(f.kind) : ''}
     <div class="fdd-sec">Lighter training</div><div class="fdd-moves">${lighter}</div>`;
   focusActionsHtml([{ t: 'Done', primary: true, on: 'closeFocusSheet()' }]);
 }
@@ -65181,6 +65584,45 @@ function toggleLightSession(force){
   const on = force === undefined ? !lightDayOn(t) : !!force;
   lightSessionDay = on && !planDeloadOn(t) ? t : null;
   renderToday();
+}
+/* D186 — the sets LOOP moved in a session, said once: on Today's card a line, in the workout's detail each row's reason. */
+function volumeNoteHtml(tpl){
+  const ch = volumeChangesOf(tpl);
+  if(!ch.length || lightSessionOn()) return '';
+  const kind = (tpl.volumeApplied && tpl.volumeApplied.kind) || trainingFocusOn();
+  const bits = ch.slice(0, 2).map(ex => ex.name + ' ' + (parseInt(ex.sets, 10) > Number(ex.setsFrom) ? '+' : '−') + Math.abs(parseInt(ex.sets, 10) - Number(ex.setsFrom)));
+  if(ch.length > 2) bits.push('+' + (ch.length - 2) + ' more');
+  return `<p class="tw-vol-note"><b>Sets for ${escapeHtml(focusLabel(kind).toLowerCase())}.</b> ${escapeHtml(bits.join(' · '))}</p>`;
+}
+function volumeDetailNoteHtml(tpl){
+  const ch = volumeChangesOf(tpl);
+  if(!ch.length) return '';
+  const kind = (tpl.volumeApplied && tpl.volumeApplied.kind) || trainingFocusOn();
+  return `<ul class="td-vol-list">${ch.map(ex => `<li><b>${escapeHtml(ex.name)}</b> ${escapeHtml(volumeWhyText(ex, kind))}</li>`).join('')}</ul>`;
+}
+function focusSetsPolicyText(kind){
+  if(kind === 'growth') return 'LOOP adds a set where your planned week leaves a muscle short of 10 sets and you’ve been completing yours with reps to spare, and takes one away where the week passes 20 or sets keep being missed.';
+  if(kind === 'strength') return 'LOOP keeps accessories to 3 sets and every exercise to 5, and takes a set away where a muscle’s week passes 15 or sets keep being missed. It never adds sets for Strength.';
+  return 'LOOP keeps accessories to 3 sets and every exercise to 4, and takes a set away where a muscle’s week passes 15 or sets keep being missed. Higher reps don’t mean more sets.';
+}
+function focusSetsHtml(kind){
+  const mode = focusSetsMode();
+  const sum = mode === 'adapt' ? volumeWeekSummary() : null;
+  const week = sum && sum.rows.length ? `<div class="fdd-vol" role="group" aria-label="This week, working sets per muscle">
+      <div class="fdd-vol-h">This week · sets per muscle</div>
+      <div class="fdd-vol-g">${sum.rows.slice(0, 8).map(r => `<span class="fdd-vol-r"><span>${escapeHtml(r.label)}</span><b>${escapeHtml(String(r.sets))}</b></span>`).join('')}</div>
+      <div class="fdd-vol-s">${escapeHtml('Trained and still planned. A set counts once for the muscles an exercise mainly works and half for the ones it supports.' + (sum.spec.low ? ' ' + focusLabel(kind) + ' aims for ' + sum.spec.low + '–' + sum.spec.ceiling + ' a muscle.' : ''))}</div>
+    </div>` : '';
+  return `<div class="fdd-sec">Sets</div>
+    <div class="fdd-moves"><button type="button" class="fdd-move" aria-pressed="${mode === 'plan' ? 'true' : 'false'}" onclick="toggleFocusSetsMode(this)"><span class="fdd-move-t">${mode === 'plan' ? 'Keep my plan’s sets · on' : 'Keep my plan’s sets'}</span><span class="fdd-move-s">${escapeHtml(mode === 'plan'
+      ? 'Every exercise keeps the sets your plan writes. Tap to let LOOP adjust them again.'
+      : focusSetsPolicyText(kind))}</span></button></div>${week}`;
+}
+async function toggleFocusSetsMode(btn){
+  const f = trainingFocus();
+  const next = Object.assign({}, f);
+  if(f.sets === 'plan') delete next.sets; else next.sets = 'plan';
+  if(await focusSheetCommit(btn, () => commitTrainingFocus(next))) renderFocusSheet();
 }
 function lightSessionNoteHtml(dateStr){
   if(!lightSessionOn(dateStr)) return '';
@@ -69544,6 +69986,8 @@ function captureActiveDraft(){
     };
     /* D125 — the working-set plan the row was seeded with, never re-derived. */
     if(row.dataset.rxPlan) meta.rxPlan = row.dataset.rxPlan;
+    if(row.dataset.planSets) meta.planSets = row.dataset.planSets;   // D186 — the count LOOP chose, and why, survive a resume
+    if(row.dataset.setsWhy) meta.setsWhy = row.dataset.setsWhy;
     if(row.dataset.measureChoice) meta.measureChoice = row.dataset.measureChoice;   // D173 — a carry's chosen unit
     /* D131A (E57) — and the working load LOOP prescribed it, if it prescribed one,
        recorded the same way: the session's own answer, so a resumed row gets back
@@ -71175,6 +71619,12 @@ async function startTemplateLog(cat, tplId, date){
     for(let i=0;i<L.setCount;i++) sets.push({ weight: L.weight, reps: L.plan ? L.plan.reps[i] : repVal });
     const meta = { targetSets: ex.sets, targetReps: ex.reps, recommended: ex.recommended };
     if(L.plan && L.plan.source !== 'program') meta.rxPlan = L.plan.reps.join(',');
+    /* D186 — a count LOOP moved, and why: kept with the row (rx.planSets on save), only while it is the count LOOP chose
+       (Time Mode cutting it further is Time Mode's, said by its own note) */
+    if(ex.setsFrom != null && Number(ex.setsTo) === parseInt(ex.sets, 10) && parseInt(ex.sets, 10) !== Number(ex.setsFrom)){
+      meta.planSets = String(ex.setsFrom);
+      meta.setsWhy = volumeWhyText(ex, pendingWorkoutFocus || 'plan');
+    }
     addLogExerciseRow(ex.name, firstNumber(ex.effort), L.isBW, sets, ex.restSec > 0 ? ex.restSec : restSecondsForReps(ex.reps), L.rec, meta);   // D159 — a rest the athlete set for the week
   });
   openLogSheet();
@@ -71297,6 +71747,8 @@ function addLogExerciseRow(name, effort, bodyweight, sets, restSec, rec, meta){
   if(!name) row.classList.add('ex-naming');
   if(meta.targetSets) row.dataset.targetSets = meta.targetSets;
   if(meta.targetReps) row.dataset.targetReps = meta.targetReps;
+  if(meta.planSets) row.dataset.planSets = meta.planSets;   // D186 — the plan's count, when LOOP asked for another
+  if(meta.setsWhy) row.dataset.setsWhy = meta.setsWhy;
   if(meta.measureChoice === MEASURE_TIME || meta.measureChoice === MEASURE_DISTANCE) row.dataset.measureChoice = meta.measureChoice;   // D173 — a carry's chosen unit survives a resume
   row.dataset.measure = rowMeasureOf(name || '', meta.targetReps || '', row.dataset.measureChoice || '');   // D172; D173 — the choice
   if(meta.recommended) row.dataset.recommended = meta.recommended;
@@ -71376,6 +71828,7 @@ function addLogExerciseRow(name, effort, bodyweight, sets, restSec, rec, meta){
       ${measureChoiceHtml()}
       <label class="bw-toggle" title="Bodyweight exercise"><input type="checkbox" class="ex-bw-in" ${bodyweight?'checked':''} onchange="toggleBW(this)"> Bodyweight</label>
     </div>
+    ${meta.setsWhy ? `<p class="ex-sets-why">${escapeHtml(meta.setsWhy)}</p>` : ''}
     <p class="ex-measure-note" aria-live="polite" hidden></p>
     <div class="sets-head" aria-hidden="true"><span class="unit-label">LB</span><span class="unit-label">${measureHeadWord(row.dataset.measure)}</span></div>
     <div class="sets-list"></div>
@@ -73161,6 +73614,9 @@ function capturedPrescription(row){
   const rx = {};
   const sets = parseInt(d.targetSets, 10);
   if(sets > 0) rx.sets = sets;
+  /* D186 — the plan's count beside it, only when LOOP asked for another: the evidence its next decision holds to */
+  const planSets = parseInt(d.planSets, 10);
+  if(sets > 0 && planSets > 0 && planSets !== sets) rx.planSets = planSets;
   if(d.targetReps) rx.reps = String(d.targetReps);
   const load = parseFloat(d.rxLoad);
   if(!isNaN(load) && load > 0) rx.load = load;

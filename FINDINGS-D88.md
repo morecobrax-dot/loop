@@ -3630,6 +3630,22 @@ writes its profile (a goal or equipment change) writes its own copy without the 
 plan" — nothing logged is lost and the next choice restores it. To close: the profile through the step (storeCommit),
 merged by field.
 
+## E148 — A program week set by hand took the focus's rep ranges on Today, in objectives and at Start · P3 · PROVEN · **CLOSED (D186, LOOP 10.110)**
+
+Found by D186's audit and proven on 10.109. Under a focus other than "Your plan", a program week the athlete set by
+hand (D159, `weekEdit`) kept its numbers at `getProgramWorkoutForDate` (resolver: Bench 3 × 8–10). But `sessionOnDate`
+then applied the focus again, because the template carried no `focusApplied` mark. So `dayTemplateFor`, Today,
+`objectiveTodaySession` and Start showed 3 × 3–6 / 6–8 / 8–12. Nothing stored was changed: a workout trained from it
+recorded the ranges it was started with. Closed: the hand-set template is marked decided
+(`focusApplied: { kind: 'plan', week: true }`), and D186's set layer also skips it (Contract 312 G4–G5, mutant V20).
+
+## E149 — Set counts are read from logged effort, so an athlete who never logs RIR is never given an added set · P5 · BY DESIGN · OPEN
+
+D186 adds a Muscle-growth set only when the lift's last two sessions logged reps in reserve averaging 2 or more. LOOP
+cannot tell a set finished with reps to spare from a grind without it, and it never guesses. An athlete who doesn't log
+RIR keeps the plan's count (caps, reductions and the weekly ceiling still apply). Recorded so D187's growth-stall
+progression reads the same evidence. To revisit: a one-tap "how hard was that?" at the end of a lift.
+
 ## Not findings — checked and clean
 
 Recorded so a later pass does not re-litigate them.
