@@ -3621,6 +3621,15 @@ estimates a 1RM from the counterweight. Nothing the athlete sees prints that est
 assisted lift whose help changes a lot can score a step lower in Mastery than its sessions alone would give. As 10.107. Recorded so a future reader of the estimate does not inherit the defect. To close:
 the capability engine returns no estimate for `exerciseLoadMeaning` lifts.
 
+## E147 — A LOOP window opened before a focus was chosen can write the profile without it · P4 · OPEN
+
+Found by D185's premortem. The training focus lives on `athleteProfile`, which is still written with a plain store write
+(E138 named it among the stores outside the step). 10.109's `persistAthleteProfile` reads the stored profile first and
+keeps a newer focus, so two 10.109 windows cannot lose it. A 10.108 tab that loaded before the focus was chosen and then
+writes its profile (a goal or equipment change) writes its own copy without the focus, and the athlete is back on "Your
+plan" — nothing logged is lost and the next choice restores it. To close: the profile through the step (storeCommit),
+merged by field.
+
 ## Not findings — checked and clean
 
 Recorded so a later pass does not re-litigate them.

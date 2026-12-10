@@ -22284,3 +22284,82 @@ committed can no longer complete an objective.
 
 Contract 310 holds it (a matrix against 10.107's own readers, XP parity, forward rewards, the editor, backup and
 restore, E144); the browser rig is `qa/d184-assisted.js`.
+
+## §232 — TRAIN WITH A FOCUS: REP ZONES, DELOADS AND LIGHT SESSIONS (D185 · LOOP 10.109 · loop-v286)
+
+**The rule.** LOOP suggests and the athlete decides. A training focus (Your plan, Muscle growth, Strength, Endurance) is
+chosen by the athlete, in a program or not, and every session is then read in it. When LOOP thinks a switch or a deload
+is early it says why, and the athlete can still go ahead. An easier day is never read as lost strength. "Your plan" is
+the default and every athlete's state on upgrade: it is identity, so nothing anybody trains changes until they choose.
+
+**The zones** (ACSM 2026 overview of reviews; Schoenfeld 2021 repetition continuum), by the row's part in the session
+(`focusRoleOf`: the first lift that could lead is the main lift, every other such lift a compound, isolation and core
+work — D36's veto — accessory):
+
+| Focus | Main lift | Other compounds | Isolation | Recommended |
+|---|---|---|---|---|
+| Strength | 3–6 | 6–8 | 8–12 | 3–6 weeks |
+| Muscle growth | 6–10 | 8–12 | 10–15 | 4–6 weeks |
+| Endurance | 12–15 | 12–15 | 15–20 | 3–6 weeks |
+
+Only loaded, rep-counted rows move (`focusRowEligible`): bodyweight rows, holds, carries, assisted lifts (§231) and a
+count LOOP cannot read keep what was written. Sets and effort stay the program's (D186 adapts sets). The overlay
+(`deriveFocusPrescription`) is pure and idempotent, a moved row remembers what it was written as (`focusFrom`), and a
+resolved session is marked (`focusApplied`) so it is never applied twice.
+
+**One session everywhere.** `sessionOnDate` is the one reading: the focus (and a personal deload), then a light session
+when one was chosen for that day. Today, the rest-day preview, Train's cards and detail, the picker, the guide,
+objectives, `dayTemplateFor`, `resolveStartWorkout` and Start all read it; `repRangeForExercise` returns the focus's
+range for the row. In a program, `getProgramWorkoutForDate` applies the focus after the program's written phase and
+before the block's (D85), so an Intensification or Peak still leans the main lift and a deload is still lighter on top.
+A week the athlete set by hand (D159, `weekEdit`) keeps its numbers. A date is read in the focus it had then
+(`trainingFocusOn`, with `runs` for earlier focuses).
+
+**A new rep zone's first weight.** Inside `progressionFor`, after D161's phase policy, `applyFocusZonePolicy`: under a
+focus, when the lift's last ordinary workout was more than a rep outside the zone asked for, the start is estimated from
+its heaviest set and the reserve logged on that set (1 when none): e1 = load × (1 + (reps + RIR)/30), then the weight for
+the reps the session will actually ask for with 2 in reserve — D125's own layout, unchanged: moving heavier, D137's
+projection asks the zone's top (6 of 3–6); moving lighter, the seed asks its first (12 of 12–15) — rounded down to the
+lift's step (5 lb at most), and only when it moves the way the zone does. 185 × 10 with 2 in reserve becomes 200 × 6 for
+Strength and 175 × 12 for Endurance (Worth Knowing calls it "New rep range · estimated from your last session", never
+"Top of the range"). It says where it came from
+("New rep range for Strength: estimated from your 185 lb × 10"). Once a workout in the zone is logged, D49 decides as it
+always has. Never under "Your plan", never inside a deload or a light session. D49, D125 and `planSessionLift` are
+10.108's word for word.
+
+**Like with like.** A saved workout carries `focus` when it was trained under one (absent = "Your plan", every earlier
+workout). `detectPlateau` and `plateauWindowOf` compare only workouts trained in the newest one's focus, so moving from
+sets of 5 to sets of 15 at a lighter weight is a new rep range, not a stall.
+
+**Deload anywhere.** With a program, its block decides (D77A, `openBlockAction('deload')`). Without one, a personal
+deload is seven days from today (`athleteProfile.focus.deloads`), started from the Focus sheet or LOOP's suggestion;
+every session in it is D85's deload prescription, `deloadActiveOn` and the coach read it, and a workout started in it
+saves `phase: 'deload'`. Ended with nothing trained under it, it never happened. LOOP suggests one after six training
+weeks since the last deload (or two lifts declining); "Not now" asks again one, two, three training weeks later, as
+D77A does.
+
+**A light session.** One workout, chosen on Today before starting (in memory, like Time Mode, gone the next day):
+D85's deload prescription for that session, saved `light: true`. `isDeloadWorkout` — the one classifier — sets it aside
+exactly as a deload is set aside, so the next workout builds from the last full one. It is not offered on a day that is
+already a deload. At the end, a workout whose planned weights were mostly taken down by 15% or more (none heavier) is
+asked about once ("A lighter day?"), never decided for the athlete; the answer is written through the history step and
+changes only that flag. A light session is never "a lighter week" in the Weekly Review (that is a deload's).
+
+**Is it the right time?** `focusSwitchTiming`: under the focus's minimum weeks is early (said, "Switch anyway"), at its
+maximum a good time to change (said on Today's card). `deloadTiming`: under four training weeks with nothing declining
+is early ("Your lifts are still improving…" only when LOOP measured that; otherwise how few weeks it has been — "since
+your last deload" only when there was one, else "in this block" or "so far"), six or
+more, or two lifts declining, is due. An early deload is offered anyway, with a light session as the alternative.
+
+**Stored.** On `athleteProfile.focus` (no new key): `{ v, kind, since, at, runs, deloads, declines }`; read defensively
+(`focusStateOf`: anything unreadable is "Your plan"). `persistAthleteProfile` keeps a newer focus another window
+stored. A backup carries it. Saved workouts gain `light` and `focus` only when they apply; a workout saved with no focus
+and no light day has exactly 10.108's fields. XP, records, Session Score and the quality score do not read either.
+
+**Also.** The block sheet no longer says "your planned sessions aren't rewritten" (since D85 a deload session has fewer
+working sets and easier effort), and Intensification/Peak say what they change. No storage key, no schema change, no
+migration.
+
+Contract 311 holds it (10.108 read back to the byte; "your plan" against 10.108's own functions; the overlay matrix; one
+session at every resolver; programs; the estimate; plateau; personal deload; light sessions through LOOP's own save;
+the summary question; timing; the stored focus; the words); the browser rig is `qa/d185-focus.js`.

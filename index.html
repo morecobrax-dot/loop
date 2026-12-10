@@ -2422,6 +2422,57 @@ body.first-use{ padding-bottom: 0; }
 .ba-text{ margin: 0 0 8px; font-size: 13.5px; line-height: 1.5; color: var(--text-dim); }
 .phase-block-note{ margin-top: var(--space-2); padding: 0 2px; font-size: 12px; line-height: 1.45; color: var(--text-dim); }
 
+/* D185 — Training focus: one row on the Foundation card, one sheet, a light session on Today, one question at the end */
+.fd-focus{
+  display: flex; align-items: center; gap: 10px; width: calc(100% - 28px); min-height: 52px; margin: 0 14px; padding: 10px 0;
+  background: none; border: none; border-top: 1px solid var(--border-quiet); text-align: left;
+  font-family: inherit; color: inherit; cursor: pointer;
+}
+.fd-focus:active{ opacity: 0.75; }
+.fd-focus:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
+.fd-focus-k{
+  flex-shrink: 0; width: 46px; font-family: 'JetBrains Mono', monospace; font-size: var(--fs-micro); font-weight: 700;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-faint);
+}
+.fd-focus-v{ flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fd-focus-n{ font-size: 13.5px; font-weight: 700; color: var(--text); }
+.fd-focus-s{ font-size: 12px; line-height: 1.4; color: var(--text-dim); }
+.fd-focus-deload .fd-focus-n{ color: var(--warning); }
+.fo-kinds{ display: flex; flex-direction: column; gap: 8px; }
+.fo-kind{
+  display: flex; flex-direction: column; gap: 3px; width: 100%; min-height: 56px; padding: 11px 14px;
+  text-align: left; background: var(--surface-2); border: 1px solid var(--border-quiet); border-radius: var(--radius-md);
+  cursor: pointer; font-family: inherit; color: inherit;
+}
+.fo-kind:active{ transform: scale(0.99); }
+.fo-kind:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
+.fo-kind[aria-pressed="true"]{ border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.fo-kind-t{ display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 700; color: var(--text); }
+.fo-kind-tag{ flex-shrink: 0; font-size: 11px; font-weight: 700; color: var(--accent); }
+.fo-kind-s{ font-size: 12px; line-height: 1.4; color: var(--text-dim); }
+.fo-kind-z{ font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.45; color: var(--text-faint); }
+.fo-warn{
+  margin: 12px 0; padding: 12px 14px; border-radius: var(--radius-md); background: var(--warning-soft);
+  border-left: 2px solid var(--warning); font-size: 13px; line-height: 1.5; color: var(--text);
+}
+.fo-ok{ margin: 12px 0; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2);
+  border-left: 2px solid var(--accent); font-size: 13px; line-height: 1.5; color: var(--text); }
+#focusActions.fo-stack{ flex-direction: column; }
+#focusActions.fo-stack > button{ width: 100%; flex: 0 0 auto; }
+.tw-light-note{ margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-dim); }
+.tw-light-note b{ color: var(--warning); font-weight: 700; }
+.tw-change-light[aria-pressed="true"]{ color: var(--warning); border-color: var(--warning); }
+/* Today's quiet line of changes holds three when Light is offered: spaced after each, so a wrapped one starts flush */
+#todayWorkout .tw:has(> .tw-cta) > .tw-actions:has(> .tw-change-light) > .tw-change.tw-change:not(:first-child){ margin: 6px 22px 0 0; }
+#todayWorkout .tw:has(> .tw-cta) > .tw-actions > .tw-change.tw-change-light[aria-pressed="true"]{ color: var(--warning); }
+.sum-light{
+  display: flex; flex-direction: column; gap: 8px; margin: 18px 0 0; padding: 12px 14px;
+  background: var(--surface-2); border: 1px solid var(--border-quiet); border-left: 2px solid var(--warning);
+  border-radius: var(--radius-md); font-size: 13px; line-height: 1.5; color: var(--text-dim);
+}
+.sum-light b{ color: var(--text); }
+.sum-light .fd-act, .sum-light .fd-act-quiet{ align-self: flex-start; }
+
 /* One sentence saying where this athlete is, before any number. */
 
 
@@ -13933,6 +13984,16 @@ header{ padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom:
   </div>
 </div>
 
+<!-- TRAINING FOCUS (D185) — what sessions train for, a deload without a program, a light session today -->
+<div class="overlay" id="focusOverlay" onclick="backdropDismiss(event, closeFocusSheet)">
+  <div class="sheet">
+    <div class="sheet-scroll">
+      <div id="focusBody"></div>
+    </div>
+    <div class="sheet-actions" id="focusActions"></div>
+  </div>
+</div>
+
 <!-- EXERCISE NOTES (Phase D6) — personal memory; never changes training data -->
 <div class="overlay" id="notesOverlay" onclick="backdropDismiss(event, closeExerciseNotes)">
   <div class="sheet">
@@ -14195,6 +14256,7 @@ header{ padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom:
     <!-- D47 — the score: how closely the session followed what was prescribed (D178: after what the workout earned) -->
     <div id="summaryScore"></div>
     <div class="summary-stats" id="summaryStats"></div>
+    <div id="summaryLight"></div>
     <div id="summaryNextTime"></div>
     <div id="summaryCoach"></div>
     <div id="summaryCooldown"></div>
@@ -24552,6 +24614,31 @@ const LOOP_UPDATES = [
       'XP and levels you’ve already earned are kept exactly as they are; the new assisted records earn XP from this version on',
       'Your workouts, other lifts’ records, coaching and programs are unchanged'
     ]
+  },
+  {
+    id: 'v10-109',
+    version: 'LOOP 10.109',
+    title: 'Train With a Focus',
+    date: '2026-12-10',
+    swVersion: 'loop-v286',
+    summary: 'Choose what you’re training for — muscle growth, strength or endurance — and LOOP sets your rep ranges to match, with or without a program. You can also take a deload week or a light session, and LOOP won’t read an easier day as lost strength.',
+    newFeatures: [
+      'Training focus: tap Focus on Today’s Training Foundation card to choose Muscle growth, Strength, Endurance or Your plan. Your sessions switch to that goal’s rep ranges straight away',
+      'Deload week without a program: LOOP suggests one after about six weeks of training, says when it’s early, and lets you take one anyway',
+      'Light session: tap Light on Today’s workout for one easier session — fewer sets and easier effort'
+    ],
+    improvements: [
+      'When a new rep range is far from what you last did, LOOP estimates a starting weight from your last session and tells you where it came from',
+      'LOOP says how many weeks you’ve trained in your focus and when it’s a good time to change it or take a deload',
+      'If most of your weights were well under plan, the summary asks whether to count the workout as a light session'
+    ],
+    bugFixes: [
+      'Changing to a new rep range no longer shows up as a stall on that lift',
+      'The deload review now says what a deload does: fewer working sets and easier effort'
+    ],
+    changes: [
+      'Nothing changes until you choose a focus: your workouts, records, XP and programs are exactly as they were'
+    ]
   }
 ];
 
@@ -29354,7 +29441,13 @@ function composeInstantSession(inputs, known){
     const rx = buildRowRx(x.c, ctx, x.reasons.some(code => /^ANCHOR:/.test(code)) || (x.fromPlan && x.c.role === 'compound'));
     const reasons = x.reasons.slice();
     if(inputs.energy === 'easy' && x.c.role !== 'compound') rx.sets = Math.max(BUILD_CONFIG.minSets, rx.sets - 1);
-    if(phase === 'deload') rx.sets = Math.max(BUILD_CONFIG.minSets, rx.sets - 1);
+    if(phase === 'deload' || deloadActiveToday()) rx.sets = Math.max(BUILD_CONFIG.minSets, rx.sets - 1);   // D185 — any lighter day
+    /* D185 — the athlete's focus sets the rep zone by the row's part in the session, as it does in every other session */
+    const fz = (TRAINING_FOCUS.kinds[trainingFocusOn(known.today)] || {}).reps;
+    if(fz && !x.c.timed && !x.c.bodyweight && focusRowEligible({ name: x.c.name, reps: rx.reps, recommended: rx.recommended })){
+      const lead = x.reasons.some(code => /^ANCHOR:/.test(code)) || (x.fromPlan && x.c.role === 'compound');
+      rx.reps = fz[lead ? 'primary' : x.c.role === 'compound' ? 'secondary' : 'accessory'];
+    }
     const low = x.c.primary.find(g => known.recovery[g] && (known.recovery[g].state === 'low' || known.recovery[g].state === 'verylow') && ctx.priority.indexOf(g) === -1);
     if(low && rx.sets > BUILD_CONFIG.minSets){ rx.sets -= 1; reasons.push('LIGHTER:' + low); }
     if(ctx.priority.length && x.c.primary.some(g => ctx.priority.indexOf(g) !== -1) && rx.sets < BUILD_CONFIG.maxSets) rx.sets += 1;
@@ -29741,7 +29834,9 @@ async function startGeneratedWorkout(){
   closeBuildForMe();
   pendingWorkoutOrigin = 'generated';
   pendingWorkoutProgramId = null;
-  pendingWorkoutPhase = null;
+  pendingWorkoutPhase = personalDeloadOn(localDateStr()) ? 'deload' : null;   // D185
+  pendingWorkoutLight = lightSessionOn() && pendingWorkoutPhase !== 'deload';
+  pendingWorkoutFocus = trainingFocusOn() !== 'plan' ? trainingFocusOn() : null;
   pendingWorkoutIdentity = null;
   const tpl = { id: 'gen-' + s.cat, name: (s.mode === 'plan' ? (s.planName || CAT_LABEL[s.cat]) : CAT_LABEL[s.cat]) + ' — built for today',
     exercises: s.rows.map(r => ({ name: r.name, sets: r.sets, reps: r.reps, effort: r.effort, recommended: r.recommended })) };
@@ -29763,7 +29858,7 @@ async function startGeneratedWorkout(){
     const weightVal = isBW ? '' : (rec && rec.weight != null ? rec.weight : '');
     const repVal = programRepSeed(ex.reps);
     const setCount = parseInt(ex.sets) || 3;
-    const plan = isBW ? null : deriveWorkingSetPlan(ex.name, ex.reps, setCount, rec, { deload: false });
+    const plan = isBW ? null : deriveWorkingSetPlan(ex.name, ex.reps, setCount, rec, { deload: deloadActiveToday() });   // D185 — a light day or the athlete's own deload
     const sets = [];
     for(let i = 0; i < setCount; i++) sets.push({ weight: weightVal, reps: plan ? plan.reps[i] : repVal });
     const meta = { targetSets: ex.sets, targetReps: ex.reps, recommended: ex.recommended };
@@ -30519,6 +30614,7 @@ function sortedLog(){
 }
 function invalidateSortedLogCache(){
   if(typeof invalidatePRSetCache === 'function') invalidatePRSetCache();
+  _focusTrendCache = null;   // D185 — the focus's trend reading is the history's
   _sortedLogCache = null;
   // Substitution ranking reads session history, so it must not outlive it.
   if(typeof invalidateSubstitutionCache === 'function') invalidateSubstitutionCache();
@@ -30574,8 +30670,11 @@ function parseRepRange(repsStr){
    deload week, and every session logged before D85, carry no phase and are ordinary training. D49's own history
    sets a deload aside and plateau detection skips it - both ask here, so they can never disagree about which
    workouts are deloads. It decides nothing else: records, volume, score and history never read it. */
+/* D185 — and a LIGHT SESSION: one workout the athlete chose (or, asked once at the end, agreed) to train lighter. It is
+   set aside exactly as a deload is, by every reader that asks here, so a light day is never read as lost strength and
+   the next workout builds from the last full one. Still one meaning, still one place: "trained lighter on purpose". */
 function isDeloadWorkout(entry){
-  return !!entry && entry.phase === 'deload';
+  return !!entry && (entry.phase === 'deload' || entry.light === true);
 }
 
 function exerciseSessionHistory(exerciseName, limit, measure){
@@ -30976,10 +31075,8 @@ function buildProgressionRecommendation(exerciseName, templateReps, templateReco
    which the contract pins mutant-for-mutant.
    ========================================================= */
 function deloadActiveToday(){
-  try{
-    if(!hasActiveProgram()) return false;
-    return programDeloadActiveOn(getActiveProgram(), localDateStr());
-  }catch(e){ return false; }
+  /* D185 — today is lighter also when the athlete chose a light session for it, or took a deload without a program */
+  return deloadActiveOn(localDateStr());
 }
 
 function applyPhaseProgressionPolicy(rec, exerciseName, templateReps, dateStr){
@@ -31145,9 +31242,10 @@ function assistedChangeWords(meaning, prevSets, lastSets){
 function progressionFor(exerciseName, templateReps, templateRecommended, dateStr){
   const assisted = assistedProgressionAnswer(exerciseName);
   if(assisted) return assisted;
-  return measureWordsOf(applyPhaseProgressionPolicy(
+  /* D185 — and under a training focus, a rep range the lift was not last trained in starts from an estimate for it */
+  return measureWordsOf(applyFocusZonePolicy(applyPhaseProgressionPolicy(
     buildProgressionRecommendation(exerciseName, templateReps, templateRecommended),
-    exerciseName, templateReps, dateStr), exerciseName, templateReps);   // D161 — the session's date, when a caller names one; D172 (E108) — said in the row's unit
+    exerciseName, templateReps, dateStr), exerciseName, templateReps, dateStr), exerciseName, templateReps);   // D161 — the session's date, when a caller names one; D172 (E108) — said in the row's unit
 }
 
 /* =========================================================
@@ -31361,7 +31459,7 @@ function bodyweightSessionHistory(exerciseName, limit){
       if(x && x.sets > 0) prescribedSets = (prescribedSets || 0) + Number(x.sets);
       if(targetRir === null && x && x.effort != null) targetRir = effortToRir(x.effort);
     });
-    (l.phase === 'deload' ? deloaded : sessions).push({
+    (isDeloadWorkout(l) ? deloaded : sessions).push({   // D185 — one meaning of a lighter workout, for bodyweight lifts too
       date: l.date, id: l.id, topReps, noReserve,
       setsLogged: sets.length, workingSets: perf.length, rirSets: rirs.length,
       avgRir: rirs.length ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null,
@@ -31681,6 +31779,8 @@ function liveSetEvidence(exRow){
     const prog = hasActiveProgram() ? getActiveProgram() : null;
     if(prog && programDeloadActiveOn(prog, localDateStr())) out.deload = true;
   }catch(e){}
+  /* D185 — and a workout started inside the athlete's own deload, or as a light session: it was asked to be easy too */
+  if(pendingWorkoutPhase === 'deload' || pendingWorkoutLight) out.deload = true;
   return out;
 }
 
@@ -32415,7 +32515,8 @@ function detectPlateau(exerciseName, measure){
      not at all when that unit was never recorded. */
   const unit = measure || liftComparableUnit(exerciseName);
   if(unit === MEASURE_UNKNOWN) return null;
-  const occurrences = [];
+  let occurrences = [];
+  const focusTags = [];   // D185 — the focus each occurrence was trained under
   sortedLog().slice().reverse().forEach(l => {
     /* D123 (E44) - a programmed deload was prescribed to be easy, so it is not a plateau observation, exactly as
        D49's own history sets it aside (isDeloadWorkout). It is skipped here, before it can take a place, so the
@@ -32427,8 +32528,10 @@ function detectPlateau(exerciseName, measure){
        PERFORMED working set, read exactly as D49's own evidence reads it. D126 (E47) - and the most performed reps AT
        that load. D137 - the same sets, now read whole (workoutProgressionEvidence): the top set first, as before. */
     const ev = workoutProgressionEvidence(l, key);
-    if(ev) occurrences.push(ev);
+    if(ev){ occurrences.push(ev); focusTags.push(workoutFocusTag(l)); }
   });
+  /* D185 — compared only with workouts trained for the same focus as the newest: a new rep range is not a stall */
+  occurrences = sameFocusTail(occurrences, focusTags);
   if(occurrences.length < 4) return null;
   const last4 = occurrences.slice(-4);
   const first = last4[0];
@@ -38145,10 +38248,10 @@ function dayTemplateFor(cat, dateStr){
   try{
     if(hasActiveProgram()){
       const pd = getProgramWorkoutForDate(dateStr);
-      if(pd && pd.template) return pd.template;
+      if(pd && pd.template) return sessionOnDate(pd.template, dateStr);   // D185 — and a light session chosen for today
     }
   }catch(e){}
-  return (getTemplates(cat) || [])[0] || null;
+  return sessionOnDate((getTemplates(cat) || [])[0] || null, dateStr);   // D185 — the athlete's focus and own deload
 }
 
 /* ---------- swipe between days (Fix 4A) ----------
@@ -38317,7 +38420,7 @@ function renderTodayWorkout(){
       /* D144 — the program's own session for that day, as This Week's Next and that day's card name it. The category's
          first workout named another one whenever the program trains a second variant (Push B on Friday), and a day given
          a new session is given the variant the week uses least. */
-      const tpl = nextTpl || (getTemplates(nextCat) || [])[0];
+      const tpl = applySessionFocus(nextTpl || (getTemplates(nextCat) || [])[0], todayStr);   // D185 — the session as it will be trained
       const shown = tpl ? applyTimeModeToTemplate(tpl) : null;
       const bits = [];
       if(shown){
@@ -38361,7 +38464,8 @@ function renderTodayWorkout(){
   /* When a program schedules today, it names the exact workout. Falling back
      to the category's first template keeps behaviour identical without one,
      and also covers a program reference that no longer resolves. */
-  const first = (programDay && programDay.template) ? programDay.template : templates[0];
+  /* D185 — the session as it will start: the athlete's focus, their own deload, a light session chosen for today */
+  const first = sessionOnDate((programDay && programDay.template) ? programDay.template : templates[0], todayStr);
   const lastDone = sortedLog().find(l => l.category === cat);
   /* D93 (D88 E7) — calendar days since it was last done. Elapsed hours read a
      two-day-old session as "yesterday" just after a spring clock change and a
@@ -38398,11 +38502,12 @@ function renderTodayWorkout(){
       ${first ? `<div class="tw-name">${escapeHtml(first.name)}</div>` : ''}
       ${muscles ? `<div class="tw-muscles">${muscles}</div>` : ''}
       <div class="tw-meta">${meta}</div>
-      ${timeModeNoteHtml(first)}
+      ${timeModeNoteHtml(first)}${first ? lightSessionNoteHtml(todayStr) : ''}
       ${cta}
       ${first ? `<div class="tw-actions">
         <button class="tw-change" onclick="openTrainDetail('${cat}','${first.id}','${todayStr}')">${twActionLabel('View workout', 'View')}</button>
         <button class="tw-change tw-change-time" onclick="toggleTimePicker()">${timePickerOpen ? twActionLabel('Hide time', 'Hide') : twActionLabel('Change time', 'Time')}</button>
+        ${planDeloadOn(todayStr) ? '' : `<button class="tw-change tw-change-light" aria-pressed="${lightDayOn(todayStr) ? 'true' : 'false'}" onclick="toggleLightSession()">${lightDayOn(todayStr) ? checkIconSvg(12) + ' ' : ''}${twActionLabel('Light session', 'Light')}</button>`}
         ${templates.length > 1 || todayPickerOpen ? `<button class="tw-change" onclick="toggleTodayPicker()">${todayPickerOpen ? twActionLabel('Hide options', 'Hide') : twActionLabel('Change workout', 'Workout')}</button>` : ''}
       </div>` : ''}
       ${first ? guideTodayHtml(todayStr) : ''}${timePickerHtml(first)}
@@ -38590,7 +38695,7 @@ function pickerGridHtml(cat){
   if(cat){
     const list = getTemplates(cat) || [];
     return list.length
-      ? list.map(t => templateCardHtml(t, cat, lw)).join('')
+      ? list.map(t => templateCardHtml(applySessionFocus(t), cat, lw)).join('')   // D185 — in the athlete's focus
       : `<div class="empty"><div class="mark">○</div><h3>No workouts yet</h3><div>Add one from the ${CAT_LABEL[cat]} tab.</div></div>`;
   }
   return categoriesForDisplay().map(c =>
@@ -38799,13 +38904,14 @@ function worthKnowingRecentLifts(){
    is set aside, D123), each as D137's evidence. It decides nothing; the row checks it against D49's verdict. */
 function plateauWindowOf(name){
   const key = String(name == null ? '' : name).trim().toLowerCase();
-  const occurrences = [];
+  const occurrences = [], focusTags = [];
   sortedLog().slice().reverse().forEach(l => {
     if(isDeloadWorkout(l)) return;
     const ev = workoutProgressionEvidence(l, key);
-    if(ev) occurrences.push(ev);
+    if(ev){ occurrences.push(ev); focusTags.push(workoutFocusTag(l)); }
   });
-  return occurrences.length < 4 ? null : occurrences.slice(-4);
+  const same = sameFocusTail(occurrences, focusTags);   // D185 — detectPlateau's window, read the same way
+  return same.length < 4 ? null : same.slice(-4);
 }
 /* The window's steps by D137's comparison: each workout against the first (a stall: none beats it) and against the one
    before (a decline: the last two each worse, at one load) — detectPlateau's two tests, asked of the same four. */
@@ -38898,9 +39004,11 @@ function worthKnowingLiftItem(name, lastDate){
     const why = String(rec.why || '').split(' — ')[0];
     /* What earned it, in D49's own terms: the top of the range with reserve (its "~N RIR"), or D47's two grinding sessions. */
     const range0 = parseRepRange(repRangeForExercise(name));
-    const detail = up ? 'Top of the range with ~' + Math.round(last.avgRir) + ' RIR'
+    /* D185 — a new rep zone's first weight is an estimate, not something the last session earned: said as that */
+    const detail = rec.rezone ? 'New rep range · estimated from your last session'
+      : up ? 'Top of the range with ~' + Math.round(last.avgRir) + ' RIR'
       : 'Twice under ' + (range0 ? range0.min : '') + ' reps · no reserve';
-    if(up ? last.avgRir == null : !range0) return null;
+    if(!rec.rezone && (up ? last.avgRir == null : !range0)) return null;
     return { type: 'lift', state: up ? 'ready' : 'reduce', subject: lift, lastDate, dest,
       metric: (up ? '+' : '−') + wkLb(Math.abs(change)) + ' next session',
       detail,
@@ -40974,11 +41082,10 @@ const GUIDE_WORD = { 'load-up': 'Increase weight', 'load-down': 'Lighter weight'
 
 /* D85's question for a date: is that day inside a planned lighter week of the program being trained? */
 function deloadActiveOn(dateStr){
-  if(!dateStr) return deloadActiveToday();
-  try{
-    if(!hasActiveProgram()) return false;
-    return programDeloadActiveOn(getActiveProgram(), dateStr);
-  }catch(e){ return false; }
+  const d = dateStr || localDateStr();
+  /* D185 — a light session chosen for the day, or a deload the athlete took without a program, is as light as a
+     program's: the coach holds the load and the session's sets are the deload's */
+  return lightDayOn(d) || planDeloadOn(d);
 }
 
 /* What a starting load was chosen from: the lift's last logged session as D49 reads it. A choice holds only while that is
@@ -41031,9 +41138,10 @@ function guideSessions(){
       /* no program, or a day before the program's start (E74): the weekly plan's session, shown, never changed here */
       const c = schedule ? schedule[day] : null;
       if(!c || c === 'rest') continue;
-      const tpl = (getTemplates(c) || [])[0];
+      const tpl = sessionOnDate((getTemplates(c) || [])[0], date);   // D185 — focus, the athlete's own deload, a light session today
       if(!tpl) continue;
-      out.push({ date, day, template: tpl, category: c, phase: null, deload: false, program: null, editable: false, startLoads: null });
+      const own = personalDeloadOn(date);
+      out.push({ date, day, template: tpl, category: c, phase: own ? 'deload' : null, deload: deloadActiveOn(date), program: null, editable: false, startLoads: null });
     }
   }
   return { scope: p ? 'program' : 'plan', sessions: out };
@@ -41432,8 +41540,9 @@ function weekLiftReview(p, monday){
       if(b.unitFirst) r.unitFirst = true;
       return r;
     }
-    const lighter = logs.some(l => isDeloadWorkout(l) && (workoutExerciseRows(l, loggedExerciseKey(n)) || []).length);
-    return lighter ? { name: n, kind: 'lighter', now: null, prev: null } : null;
+    const lighter = logs.filter(l => isDeloadWorkout(l) && (workoutExerciseRows(l, loggedExerciseKey(n)) || []).length);
+    /* D185 — a lift trained only in a light session is "light session", never a planned lighter week */
+    return lighter.length ? { name: n, kind: lighter.some(l => l.phase === 'deload') ? 'lighter' : 'light', now: null, prev: null } : null;
   }).filter(Boolean);
 }
 function weekReviewNarrative(r){
@@ -41451,9 +41560,10 @@ function weekLiftRowHtml(l){
   const pv = l.prev ? fmtLoad(l.prev.weight) + ' × ' + measureCountShort(l.prev.topReps, l.measure) : '';
   const text = l.kind === 'first' ? nw + (l.unitFirst ? ' · first time in ' + (l.measure === MEASURE_TIME ? 'seconds' : 'metres') : ' · first time')
     : l.kind === 'lighter' ? 'planned lighter week · not compared'
+    : l.kind === 'light' ? 'light session · not compared'
     : l.kind === 'uncompared' ? nw + ' · unit not recorded · not compared'
     : nw + (l.kind === 'better' ? ' · up from ' : l.kind === 'similar' ? ' · same as ' : ' · lower than ') + pv;
-  const word = { better: 'Better', similar: 'Similar', lower: 'Lower', first: 'First time', lighter: 'Lighter week', uncompared: 'Not compared' }[l.kind] || '';
+  const word = { better: 'Better', similar: 'Similar', lower: 'Lower', first: 'First time', lighter: 'Lighter week', light: 'Light session', uncompared: 'Not compared' }[l.kind] || '';
   return `<div class="wsv-sug-r wsv-lift-${escapeAttr(l.kind)}"><b>${escapeHtml(l.name)}</b><span><i class="wsv-lift-k">${escapeHtml(word)}</i>${escapeHtml(text)}</span></div>`;
 }
 /* "Week 8" for a one-week phase, "Weeks 3–5" otherwise; "W8" / "W3–5" short. */
@@ -41813,7 +41923,7 @@ function reviewPeriodSummary(views, today){
   views.forEach(v => {
     let logs = 0, light = false;
     v.days.forEach(d => {
-      if(d.status === 'done'){ s.done++; s.due++; if(d.logged){ s.matched[String(d.logged.id)] = d.logged; logs++; if(isDeloadWorkout(d.logged)) light = true; } }
+      if(d.status === 'done'){ s.done++; s.due++; if(d.logged){ s.matched[String(d.logged.id)] = d.logged; logs++; if(d.logged.phase === 'deload') light = true; } }   // D185 — a lighter WEEK is a deload's; one light session does not make one
       else if(d.status === 'missed'){ s.missed++; s.due++; s.setsMissed += ((d.template && d.template.exercises) || []).reduce((n, x) => n + (parseInt(x.sets, 10) || 0), 0); }
       else if(d.status === 'paused') s.paused++;
     });
@@ -43425,8 +43535,9 @@ function trainStartSource(cat, t, todayProgram){
   }
   return t;
 }
-function trainShown(src){
-  try{ return applyTimeModeToTemplate(src) || src; }catch(e){ return src; }
+function trainShown(src, dateStr){
+  /* D185 — the session on its day (focus, own deload, a light session today), then Time Mode, as Start does */
+  try{ return applyTimeModeToTemplate(sessionOnDate(src, dateStr)) || src; }catch(e){ return src; }
 }
 /* What a workout mainly trains, from the same totals and the same split as the
    Details emphasis line: up to three names, the secondary half quieter. */
@@ -43627,7 +43738,7 @@ function trainDetailTemplateOf(cat, id, date){
     return pick ? pick.template : null;
   }
   const fromList = (getTemplates(cat) || []).find(x => x && x.id === id);
-  if(fromList) return fromList;
+  if(fromList) return applySessionFocus(fromList);   // D185 — in the athlete's focus, as Start trains it
   const prog = trainTodayProgram();
   if(prog && prog.template && prog.category === cat && prog.template.id === id) return prog.template;
   return null;
@@ -43661,7 +43772,7 @@ function renderTrainDetail(){
   const src = key.date ? t : trainStartSource(key.cat, t, trainTodayProgram());
   const noteDay = key.date ? relativeDayLabel(JS_DAY_TO_KEY[new Date(key.date + 'T00:00:00').getDay()]) : 'Today';
   const programNote = key.date ? !!(pick && pick.scheduled) : src !== t;
-  const shown = trainShown(src);
+  const shown = trainShown(src, key.date || undefined);
   const exercises = shown.exercises || [];
   let dur = null;
   try{ dur = computeWorkoutDuration(shown); }catch(e){ dur = null; }
@@ -47657,11 +47768,11 @@ function objectiveTodaySession(dateStr){
     out.source = 'program';
     if(!programDay.entry || programDay.entry.type !== 'workout') return out;
     out.cat = programDay.category;
-    out.template = programDay.template || null;
+    out.template = sessionOnDate(programDay.template || null, dateStr);   // D185 — a light session chosen for the day
     /* D162 — the session as it will start: this week's starting loads and the phase that composed it */
     out.startLoads = programDay.entry.startLoads || null;
     out.phase = programDay.phase || null;
-    out.deload = isDeloadWorkout({ phase: out.phase });
+    out.deload = isDeloadWorkout({ phase: out.phase }) || lightSessionOn(dateStr);
     return out;
   }
   const d = new Date(dateStr + 'T00:00:00');
@@ -47670,7 +47781,8 @@ function objectiveTodaySession(dateStr){
   const cat = (schedule && schedule[key]) || 'rest';
   if(cat === 'rest') return out;
   out.cat = cat;
-  try{ out.template = (getTemplates(cat) || [])[0] || null; }catch(e){ out.template = null; }
+  try{ out.template = sessionOnDate((getTemplates(cat) || [])[0] || null, dateStr); }catch(e){ out.template = null; }
+  out.deload = deloadActiveOn(dateStr);   // D185 — the athlete's own deload, or a light session chosen for the day
   return out;
 }
 
@@ -48945,12 +49057,23 @@ function repRangeForExercise(name){
   if(!_repRangeCache){
     _repRangeCache = {};
     ORDER.forEach(cat => (getTemplates(cat) || []).forEach(t =>
-      (t.exercises || []).forEach(ex => {
+      (t.exercises || []).forEach((ex, i) => {
         const k = (ex.name || '').trim().toLowerCase();
-        if(k && ex.reps && !_repRangeCache[k]) _repRangeCache[k] = ex.reps;
+        if(k && ex.reps && !_repRangeCache[k]) _repRangeCache[k] = { reps: ex.reps, tpl: t, i };
       })));
   }
-  return _repRangeCache[(name || '').trim().toLowerCase()] || '8-12';
+  const hit = _repRangeCache[(name || '').trim().toLowerCase()];
+  /* D185 — under a training focus, the range the focus gives that row in its workout (its role there), read at call
+     time so a change of focus needs no cache of its own; a lift in no workout is read as a supporting lift. */
+  const kind = trainingFocusOn();
+  if(kind !== 'plan'){
+    try{
+      if(hit) return deriveFocusPrescription(hit.tpl.exercises, kind)[hit.i].reps;
+      const row = { name: String(name || ''), reps: '8-12' };
+      if(focusRowEligible(row)) return TRAINING_FOCUS.kinds[kind].reps.secondary;
+    }catch(e){}
+  }
+  return hit ? hit.reps : '8-12';
 }
 function invalidateRepRangeCache(){ _repRangeCache = null; }
 
@@ -49829,6 +49952,14 @@ async function loadTrainerData(){
 }
 async function persistAthleteProfile(){
   athleteProfile.updatedAt = new Date().toISOString();
+  /* D185 — the training focus is chosen in one window and read in every other: a focus another window stored later than
+     this one's is kept, never written back over (focus.at), whatever else this write changes. */
+  try{
+    const cur = await LOOPStore.get(PROFILE_KEY);
+    const stored = cur && cur.value ? JSON.parse(cur.value) : null;
+    const sf = stored && stored.focus, mf = athleteProfile.focus;
+    if(sf && typeof sf === 'object' && typeof sf.at === 'string' && !(mf && typeof mf.at === 'string' && mf.at >= sf.at)) athleteProfile.focus = sf;
+  }catch(e){}
   try{ return await LOOPStore.set(PROFILE_KEY, JSON.stringify(athleteProfile)); }catch(e){ return false; }
 }
 async function persistExercisePrefs(){
@@ -56235,7 +56366,14 @@ function getProgramWorkoutForDate(dateStr, program){
   const day = dateStr || localDateStr();
   const week = getCurrentProgramWeek(p, day);
   const phaseRx = week === null ? null : programPhaseRxForWeek(p, week);
-  const template = resolveProgramWorkout(entry, phaseRx);
+  let template = resolveProgramWorkout(entry, phaseRx);
+  /* D185 — the athlete's training focus on this date, after the program's written phase and before the block's: the
+     rep zone by role, so an Intensification still leans the primary and a deload is still lighter on top of it. A week
+     the athlete set by hand (D159) keeps exactly the numbers they set. */
+  if(template && Array.isArray(template.exercises) && !entry.weekEdit && !template.focusApplied){
+    const fk = trainingFocusOn(day);
+    if(fk !== 'plan') template = Object.assign({}, template, { exercises: deriveFocusPrescription(template.exercises, fk), focusApplied: { kind: fk, deload: false } });
+  }
   /* D85 — and then the phase the athlete's block actually stands in, applied
      last and in one place, so what Today shows, what the week map draws, what
      the review explains and what the athlete trains are the same session. */
@@ -57597,6 +57735,370 @@ function deriveEffectivePrescription(exercises, phase, opts){
      make every program harder the moment D85 shipped, for no reason the
      athlete asked for. */
   return o.copy ? list.map(ex => Object.assign({}, ex)) : list;
+}
+
+/* =========================================================
+   TRAINING FOCUS  (D185)
+   ---------------------------------------------------------
+   What the athlete is training FOR right now — muscle growth, strength or
+   endurance — chosen by them, with or without a program. "Your plan" is the
+   default and every athlete's state when D185 arrives: it is identity, so
+   nothing anybody trains changes until they choose.
+
+   WHAT A FOCUS CHANGES (release 1): the rep zone of loaded, rep-counted rows,
+   by the row's part in the session (focusRoleOf): the session's first lift
+   that could lead is its main lift, every other such lift is a supporting
+   compound, and isolation and core work (D36's veto) is accessory. The zones
+   are the research's (ACSM 2026 overview of reviews; Schoenfeld 2021
+   repetition continuum):
+     strength   primary 3–6,   secondary 6–8,   accessory 8–12
+     growth     primary 6–10,  secondary 8–12,  accessory 10–15
+     endurance  primary 12–15, secondary 12–15, accessory 15–20
+   Sets and effort stay the program's (D186 adapts sets). Bodyweight, timed,
+   distance and assisted rows keep their prescription: their numbers mean
+   something else. A never-primary movement is never given heavy low reps,
+   because role already vetoes it (NEVER_PRIMARY_IDS).
+
+   IDEMPOTENT: a row already in its zone is returned as it is, and a resolved
+   session is marked (focusApplied), so a session resolved and then shown is
+   the same session. A moved row remembers what it was written as (focusFrom).
+
+   Order in a program session: the written phase (D37), then the focus, then
+   the block's phase (D85) — so an Intensification or Peak still leans the
+   primary (applyPrescription only ever lowers it) and a deload is still
+   lighter on top of whatever zone the athlete chose.
+   ========================================================= */
+const TRAINING_FOCUS = {
+  version: 1,
+  order: ['plan', 'growth', 'strength', 'endurance'],
+  kinds: {
+    plan:      { label: 'Your plan', short: 'Your plan', weeks: null, reps: null,
+                 note: 'Every session exactly as your plan or program writes it.' },
+    growth:    { label: 'Muscle growth', short: 'Growth', weeks: { min: 4, max: 6 },
+                 reps: { primary: '6–10', secondary: '8–12', accessory: '10–15' },
+                 note: 'Moderate weights for more reps, taken close to failure. Muscle is built by steady work over several weeks.' },
+    strength:  { label: 'Strength', short: 'Strength', weeks: { min: 3, max: 6 },
+                 reps: { primary: '3–6', secondary: '6–8', accessory: '8–12' },
+                 note: 'Heavier weights for fewer reps on your main lifts, with longer rests. Accessories stay moderate.' },
+    endurance: { label: 'Endurance', short: 'Endurance', weeks: { min: 3, max: 6 },
+                 reps: { primary: '12–15', secondary: '12–15', accessory: '15–20' },
+                 note: 'Lighter weights for high reps with shorter rests.' }
+  },
+  /* When a deload pays off. Practice deloads every ~4–8 weeks (Rogerson 2024: 5.6 ± 2.3); LOOP's block rule asks after 6
+     (BLOCK_RULES.deloadAfterWeeks). Earlier than 4 with lifts still improving is early: allowed, and said so. */
+  deload: { earlyWeeks: 4, days: 7 },
+  /* A workout whose planned weights were mostly taken down by at least this much was trained lighter on purpose — LOOP
+     asks once whether to count it as a light session (never decided for the athlete). */
+  light: { loadRatio: 0.85, minRows: 2 },
+  /* The estimate a new rep zone starts from: reps in reserve at the first session of a zone, and when none was logged */
+  rezone: { targetRir: 2, assumedRir: 1 }
+};
+function focusLabel(kind){ return (TRAINING_FOCUS.kinds[kind] || TRAINING_FOCUS.kinds.plan).label; }
+function focusIsoDate(s){ return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s); }
+
+/* A row a focus may move: a named, loaded exercise counted in reps. Read from the row and the exercise alone — never
+   from history — so the same row always gets the same answer (idempotence rests on this). */
+function focusRowEligible(ex){
+  if(!ex || typeof ex.name !== 'string' || !ex.name.trim()) return false;
+  if(!parseRepRange(ex.reps)) return false;
+  if(prescriptionMeasure(ex.reps)) return false;                        // written in seconds or metres
+  try{ if(exerciseMeasureDefault(ex.name) !== MEASURE_REPS) return false; }catch(e){ return false; }   // a hold or a carry
+  const rec = ex.recommended == null ? '' : String(ex.recommended).trim();
+  if(rec === 'Bodyweight') return false;
+  try{ if(!(parseFloat(rec) > 0) && exerciseIsBodyweight(ex.name)) return false; }catch(e){}
+  try{ if(exerciseLoadMeaning(ex.name)) return false; }catch(e){}       // assisted: the number is help (D152, D184)
+  return true;
+}
+/* A row's part for a focus: D36's own two questions (could it lead; is it the first that could), without D36's cut-off
+   after the second — a third compound in a session is still a compound, never an accessory. */
+function focusRoleOf(list, i){
+  if(exerciseIsNeverPrimary(list[i].name)) return 'accessory';
+  for(let k = 0; k < i; k++) if(!exerciseIsNeverPrimary(list[k].name)) return 'secondary';
+  return 'primary';
+}
+/* THE OVERLAY. Pure: exercises and a focus in, exercises out. */
+function deriveFocusPrescription(exercises, kind){
+  const f = TRAINING_FOCUS.kinds[kind];
+  const list = Array.isArray(exercises) ? exercises : null;
+  if(!list || !list.length || !f || !f.reps) return exercises;
+  return list.map((ex, i) => {
+    if(!focusRowEligible(ex)) return ex;
+    const want = f.reps[focusRoleOf(list, i)];
+    const cur = parseRepRange(ex.reps), w = parseRepRange(want);
+    if(!want || !w || (cur.min === w.min && cur.max === w.max)) return ex;
+    return Object.assign({}, ex, { reps: want, focusFrom: ex.focusFrom || String(ex.reps) });
+  });
+}
+
+/* ---------- the athlete's focus, as stored (athleteProfile.focus, no new storage key) ----------
+   { v, kind, since, at, runs: [{kind, from, to}], deloads: [{from, to, on, weeks, early, ended?}], declines: [{on, weeks}] }
+   Absent or unreadable = { kind: 'plan' }: nothing is guessed. */
+function focusStateOf(profile){
+  const f = profile && profile.focus;
+  const empty = { v: 1, kind: 'plan', since: null, at: null, runs: [], deloads: [], declines: [] };
+  if(!f || typeof f !== 'object' || Array.isArray(f)) return empty;
+  return {
+    v: 1,
+    kind: TRAINING_FOCUS.kinds[f.kind] ? f.kind : 'plan',
+    since: focusIsoDate(f.since) ? f.since : null,
+    at: typeof f.at === 'string' ? f.at : null,
+    runs: Array.isArray(f.runs) ? f.runs.filter(r => r && TRAINING_FOCUS.kinds[r.kind] && focusIsoDate(r.from) && focusIsoDate(r.to)) : [],
+    deloads: Array.isArray(f.deloads) ? f.deloads.filter(d => d && focusIsoDate(d.from) && focusIsoDate(d.to) && d.from <= d.to) : [],
+    declines: Array.isArray(f.declines) ? f.declines.filter(d => d && focusIsoDate(d.on)) : []
+  };
+}
+function trainingFocus(){ return focusStateOf(typeof athleteProfile === 'undefined' ? null : athleteProfile); }
+/* The focus a DATE trains in: the current one from the day it was chosen, an earlier run for a date inside it, and
+   "your plan" before any of them — so a past week is read as it was trained, never in today's focus. */
+function trainingFocusOn(dateStr){
+  const f = trainingFocus(), d = dateStr || localDateStr();
+  if(f.since && d >= f.since) return f.kind;
+  if(!f.since && f.kind !== 'plan') return f.kind;
+  for(let i = f.runs.length - 1; i >= 0; i--){ const r = f.runs[i]; if(r.from <= d && d <= r.to) return r.kind; }
+  return 'plan';
+}
+/* A deload the athlete took without a program. A running program has its own (D77A), and it decides. */
+function personalDeloadOn(dateStr){
+  let running = false;
+  try{ running = hasActiveProgram(); }catch(e){ running = false; }
+  if(running) return null;
+  const d = dateStr || localDateStr();
+  const list = trainingFocus().deloads;
+  for(let i = list.length - 1; i >= 0; i--){ const x = list[i]; if(x.from <= d && d <= x.to) return x; }
+  return null;
+}
+/* A light session: chosen for one day, before starting (in memory, like Time Mode, and gone the next day). */
+var lightSessionDay = null;   // var: read by deloadActiveOn, which may be asked before this line is reached
+function lightDayOn(dateStr){ return !!lightSessionDay && lightSessionDay === (dateStr || localDateStr()); }
+/* Is the date already lighter by plan — a running program's deload (D77A/D85) or the athlete's own? A light session on
+   top of a deload would be lighter twice, so it is offered and applied only on a day that is not. */
+function planDeloadOn(dateStr){
+  const d = dateStr || localDateStr();
+  try{
+    if(hasActiveProgram()) return programDeloadActiveOn(getActiveProgram(), d);
+    return !!personalDeloadOn(d);
+  }catch(e){ return false; }
+}
+function lightSessionOn(dateStr){ const d = dateStr || localDateStr(); return lightDayOn(d) && !planDeloadOn(d); }
+
+/* A session as the athlete's focus has it on a date: a personal deload's lighter sets, then the focus's rep zone.
+   Identity for "your plan" with no personal deload. Applied once (focusApplied). */
+function applySessionFocus(tpl, dateStr){
+  if(!tpl || !Array.isArray(tpl.exercises) || tpl.focusApplied) return tpl;
+  const d = dateStr || localDateStr();
+  const kind = trainingFocusOn(d);
+  const dl = !!personalDeloadOn(d);
+  if(kind === 'plan' && !dl) return tpl;
+  let ex = tpl.exercises;
+  if(dl) ex = deriveEffectivePrescription(ex, 'deload');
+  ex = deriveFocusPrescription(ex, kind);
+  return Object.assign({}, tpl, { exercises: ex, focusApplied: { kind, deload: dl } });
+}
+/* The session the athlete starts when they chose a light one: the deload prescription for this one workout. */
+function applyLightSession(tpl){
+  if(!tpl || !Array.isArray(tpl.exercises) || tpl.lightApplied) return tpl;
+  return Object.assign({}, tpl, { exercises: deriveEffectivePrescription(tpl.exercises, 'deload'), lightApplied: true });
+}
+/* THE ONE READING every screen and Start share: a session on its date — the focus (and the athlete's own deload), then
+   a light session when one was chosen for that day. Idempotent; identity for "your plan" on an ordinary day. */
+function sessionOnDate(tpl, dateStr){
+  const d = dateStr || localDateStr();
+  let t = applySessionFocus(tpl, d);
+  if(t && lightSessionOn(d)) t = applyLightSession(t);
+  return t;
+}
+
+/* ---------- a new rep zone's first weight ----------
+   When the zone asked for is not the one the lift was last trained in (more than a rep outside it), D49's next weight
+   answers the wrong question: it was earned at 10 reps and would be asked for 3–6. LOOP estimates instead, from the
+   heaviest set of the lift's last ordinary session and the reserve logged on THAT set (1 when none was): the weight
+   for the reps the session will actually ask for, with 2 in reserve, rounded down. Those reps are D125's, unchanged:
+   moving heavier, D137's projection lays out the zone's top (6 of 3–6); moving lighter, the seed lays out its first
+   (12 of 12–15). Once a session in the zone is logged, D49 decides as it always has. Only under a focus — "your plan"
+   never re-estimates anything. */
+function focusZoneLoadFor(exerciseName, templateReps, dateStr){
+  const range = parseRepRange(templateReps);
+  if(!range || !exerciseName) return null;
+  if(trainingFocusOn(dateStr) === 'plan') return null;
+  if(!focusRowEligible({ name: exerciseName, reps: templateReps })) return null;
+  const key = String(exerciseName).trim().toLowerCase();
+  let entry = null, ev = null;
+  for(const l of sortedLog()){
+    if(dateStr && l.date > dateStr) continue;
+    if(isDeloadWorkout(l)) continue;
+    const e = workoutProgressionEvidence(l, key);
+    if(e && e.topLoad > 0){ entry = l; ev = e; break; }
+  }
+  if(!ev || !(ev.topReps > 0)) return null;
+  if(ev.topReps >= range.min - 1 && ev.topReps <= range.max + 1) return null;
+  const cfg = TRAINING_FOCUS.rezone;
+  /* the reserve on the heaviest set itself (D137's top set), never an average with back-off sets */
+  const rir = ev.topRir !== null && ev.topRir !== undefined ? ev.topRir : cfg.assumedRir;
+  const e1 = ev.topLoad * (1 + (ev.topReps + Math.max(0, Math.min(5, rir))) / 30);
+  const heavier = ev.topReps > range.max;
+  const asked = heavier ? Math.min(range.max, Math.max(range.min, Math.floor(ev.topReps) - 1)) : range.min;
+  const raw = e1 / (1 + (asked + cfg.targetRir) / 30);
+  const step = Math.min(5, progressionIncrement(exerciseName, raw) || 5);
+  const weight = Math.floor(raw / step) * step;
+  if(!(weight > 0) || (heavier ? !(weight > ev.topLoad) : !(weight < ev.topLoad))) return null;   // the estimate must move the way the zone does
+  return { weight, reps: asked, fromLoad: ev.topLoad, fromReps: ev.topReps, date: entry.date, range };
+}
+function applyFocusZonePolicy(rec, exerciseName, templateReps, dateStr){
+  if(dateStr ? deloadActiveOn(dateStr) : deloadActiveToday()) return rec;
+  let z = null;
+  try{ z = focusZoneLoadFor(exerciseName, templateReps, dateStr || localDateStr()); }catch(e){ z = null; }
+  if(!z || (rec && rec.weight === z.weight)) return rec;
+  const kind = trainingFocusOn(dateStr || localDateStr());
+  return {
+    weight: z.weight,
+    headline: `${z.weight} lb × ${templateReps}`,
+    why: `New rep range for ${focusLabel(kind)}: estimated from your ${z.fromLoad} lb × ${z.fromReps}.`,
+    tag: z.weight > z.fromLoad ? 'increase' : 'reduce',
+    rezone: true
+  };
+}
+
+/* ---------- a workout's focus (saved with it when not "your plan") ----------
+   Plateau and decline compare a lift with itself across workouts trained for the SAME thing: a move from sets of 5 to
+   sets of 15 at a lighter weight is a new rep range, not a stall. "Your plan" covers every workout logged before D185. */
+function workoutFocusTag(entry){
+  return entry && entry.focus && entry.focus !== 'plan' && TRAINING_FOCUS.kinds[entry.focus] ? entry.focus : 'plan';
+}
+function sameFocusTail(list, tags){
+  if(!list.length) return list;
+  const tail = tags[tags.length - 1];
+  return list.filter((o, i) => tags[i] === tail);
+}
+
+/* ---------- is it the right time? ---------- */
+/* Monday-to-Sunday weeks, from a date to today, with at least one workout that was not set aside. */
+function focusTrainingWeeks(fromDate, todayStr){
+  const today = todayStr || localDateStr();
+  if(!focusIsoDate(fromDate) || fromDate > today) return 0;
+  const seen = {};
+  (workoutLog || []).forEach(l => { if(l && focusIsoDate(l.date) && l.date >= fromDate && l.date <= today && !isDeloadWorkout(l)) seen[civilMonday(l.date)] = true; });
+  return Object.keys(seen).length;
+}
+/* How the lifts trained since a date are moving: D39's own reading (derivePerformanceProgress), counted. */
+var _focusTrendCache = null;   // Today asks on every draw; dropped with the history's own caches (invalidateSortedLogCache)
+function focusTrendSince(fromDate, todayStr){
+  const today = todayStr || localDateStr();
+  const key = fromDate + '|' + today;
+  if(_focusTrendCache && _focusTrendCache.key === key) return Object.assign({}, _focusTrendCache.value);
+  const out = { improving: 0, declining: 0, steady: 0 };
+  _focusTrendCache = { key, value: out };
+  try{
+    const ws = (workoutLog || []).filter(l => l && l.date >= fromDate && l.date <= today && !isDeloadWorkout(l));
+    (derivePerformanceProgress(ws).exercises || []).forEach(r => { if(out[r.direction] != null) out[r.direction]++; });
+  }catch(e){}
+  return Object.assign({}, out);
+}
+/* The last day of the most recent deload, whatever made it: a personal one, a program's, or a logged deload workout. */
+function lastDeloadEnd(todayStr){
+  const today = todayStr || localDateStr();
+  let end = null;
+  trainingFocus().deloads.forEach(d => { const e = d.to < today ? d.to : null; if(e && (!end || e > end)) end = e; });
+  (workoutLog || []).forEach(l => { if(l && l.phase === 'deload' && l.date < today && (!end || l.date > end)) end = l.date; });
+  return end;
+}
+function firstWorkoutDate(){
+  let first = null;
+  (workoutLog || []).forEach(l => { if(l && focusIsoDate(l.date) && (!first || l.date < first)) first = l.date; });
+  return first;
+}
+/* Should the athlete deload now? 'early' (lifts still improving, under 4 training weeks), 'due' (6+ training weeks, or two
+   lifts falling), otherwise 'ok'. A running program counts its own block's training weeks (D77A); without one, the weeks
+   trained since the last deload. Never a gate: every answer can be taken anyway. */
+function deloadTiming(todayStr){
+  const today = todayStr || localDateStr();
+  let weeks = 0, from = null, block = null, since = 'start';
+  try{ const p = hasActiveProgram() ? getActiveProgram() : null; block = p ? deriveBlockState(p, today) : null; }catch(e){ block = null; }
+  if(block && block.running){
+    weeks = block.trainingWeeks || 0;
+    from = block.blockStart || null;
+    since = 'block';
+  } else {
+    const end = lastDeloadEnd(today);
+    if(end) since = 'deload';
+    from = end ? civilAddDays(end, 1) : firstWorkoutDate();
+    weeks = from ? focusTrainingWeeks(from, today) : 0;
+  }
+  const windowFrom = from && from > civilAddDays(today, -42) ? from : civilAddDays(today, -42);
+  const trend = focusTrendSince(windowFrom, today);
+  const due = BLOCK_RULES.deloadAfterWeeks;
+  const verdict = (weeks >= due || trend.declining >= 2) ? 'due'
+    : (weeks < TRAINING_FOCUS.deload.earlyWeeks && trend.declining === 0) ? 'early' : 'ok';
+  return { verdict, weeks, due, early: TRAINING_FOCUS.deload.earlyWeeks, trend, from, since, program: !!(block && block.running) };
+}
+/* Is it a good time to leave the current focus? Weeks trained in it against the range a focus needs to show itself. */
+function focusSwitchTiming(toKind, todayStr){
+  const today = todayStr || localDateStr();
+  const f = trainingFocus();
+  const spec = TRAINING_FOCUS.kinds[f.kind] && TRAINING_FOCUS.kinds[f.kind].weeks;
+  if(!spec || toKind === f.kind || !f.since) return { verdict: 'ok', weeks: 0, from: f.kind };
+  const weeks = focusTrainingWeeks(f.since, today);
+  const trend = focusTrendSince(f.since, today);
+  return { verdict: weeks < spec.min ? 'early' : weeks >= spec.max ? 'due' : 'ok', weeks, min: spec.min, max: spec.max, trend, from: f.kind };
+}
+
+/* ---------- writing it: the profile, read back first so another window's newer focus is never written over ---------- */
+async function commitTrainingFocus(next){
+  const was = athleteProfile.focus;
+  athleteProfile.focus = Object.assign({}, next, { v: 1, at: new Date().toISOString() });
+  const ok = await persistAthleteProfile();
+  if(!ok){ athleteProfile.focus = was; return false; }
+  try{ invalidateProgramCache(); }catch(e){}
+  try{ invalidateRepRangeCache(); }catch(e){}
+  return true;
+}
+async function setTrainingFocus(kind){
+  if(!TRAINING_FOCUS.kinds[kind]) return false;
+  const today = localDateStr();
+  const f = trainingFocus();
+  if(kind === f.kind) return true;
+  const runs = f.runs.slice();
+  /* a focus held for at least a day becomes history; one changed on the day it was chosen is simply replaced */
+  if(f.kind !== 'plan' && f.since && f.since < today) runs.push({ kind: f.kind, from: f.since, to: civilAddDays(today, -1) });
+  return commitTrainingFocus(Object.assign({}, f, { kind, since: today, runs: runs.slice(-24) }));
+}
+async function startPersonalDeload(){
+  const today = localDateStr();
+  if(personalDeloadOn(today)) return true;
+  const t = deloadTiming(today);
+  const f = trainingFocus();
+  const d = { from: today, to: civilAddDays(today, TRAINING_FOCUS.deload.days - 1), on: new Date().toISOString(), weeks: t.weeks, early: t.verdict === 'early' };
+  return commitTrainingFocus(Object.assign({}, f, { deloads: f.deloads.concat([d]).slice(-24), declines: [] }));
+}
+/* Ending one: nothing trained under it yet → it never happened; otherwise it ends today. */
+async function endPersonalDeload(){
+  const today = localDateStr();
+  const cur = personalDeloadOn(today);
+  if(!cur) return true;
+  const f = trainingFocus();
+  const trained = (workoutLog || []).some(l => l && l.phase === 'deload' && l.date >= cur.from && l.date <= today);
+  const deloads = f.deloads.filter(d => d !== cur && !(d.from === cur.from && d.to === cur.to));
+  if(trained) deloads.push(Object.assign({}, cur, { to: today, ended: true }));
+  return commitTrainingFocus(Object.assign({}, f, { deloads }));
+}
+async function declinePersonalDeload(){
+  const t = deloadTiming();
+  const f = trainingFocus();
+  return commitTrainingFocus(Object.assign({}, f, { declines: f.declines.concat([{ on: localDateStr(), weeks: t.weeks }]).slice(-12) }));
+}
+/* Without a program, LOOP suggests a deload as D77A does for a block: after 6 training weeks, asked again one, two, three
+   training weeks after each "Not now". A program's block makes its own suggestion. */
+function personalDeloadSuggestion(todayStr){
+  const today = todayStr || localDateStr();
+  try{ if(hasActiveProgram()) return null; }catch(e){ return null; }
+  if(personalDeloadOn(today)) return null;
+  const t = deloadTiming(today);
+  if(t.verdict !== 'due') return null;
+  const f = trainingFocus();
+  const since = f.declines.filter(d => !t.from || d.on >= t.from);
+  const last = since[since.length - 1];
+  const askAt = last ? Math.max(t.due, last.weeks + since.length) : t.due;
+  if(last && t.weeks < askAt) return null;
+  return t;
 }
 
 /* Has the program's OWN written phase already said this, through a
@@ -64268,10 +64770,12 @@ function foundationFootHtml(st){
 function trainingFoundationHtml(f){
   if(!f) return '';
   const top = right => `<span class="fd-top"><span class="fd-title">Training Foundation</span>${right || ''}</span>`;
+  /* D185 — every athlete, in a program or not, sees what their sessions train for and can change it */
+  const focus = focusRowHtml() + focusFootHtml();
   if(f.kind === 'finished'){
     return `<section class="fd fd-finished" aria-label="Training foundation">
         <div class="fd-body">${top()}</div>
-        <div class="fd-entry">${programContextHtml()}</div>
+        ${focus}<div class="fd-entry">${programContextHtml()}</div>
       </section>`;
   }
   if(f.kind === 'none'){
@@ -64279,7 +64783,7 @@ function trainingFoundationHtml(f){
         <div class="fd-body">${top()}
           <p class="fd-empty">${f.saved ? 'Start a program to create your training foundation.' : 'Build a program to create your training foundation.'}</p>
         </div>
-        <div class="fd-entry">${programContextHtml()}</div>
+        ${focus}<div class="fd-entry">${programContextHtml()}</div>
       </section>`;
   }
   if(f.kind === 'plan'){
@@ -64288,7 +64792,7 @@ function trainingFoundationHtml(f){
           <span class="fd-name">Based on ${escapeHtml(f.planName)}</span>
           <span class="fd-shape">${f.days.length} day${f.days.length === 1 ? '' : 's'} a week</span>${foundationChipsHtml(f)}
         </div>
-        <div class="fd-entry">${programContextHtml()}</div>
+        ${focus}<div class="fd-entry">${programContextHtml()}</div>
       </section>`;
   }
   const st = f.block;
@@ -64306,7 +64810,7 @@ function trainingFoundationHtml(f){
         ${foundationChipsHtml(f)}${foundationWeeksHtml(f)}
         <span class="fd-phase-row">${foundationPhaseLineHtml(st)}<span class="fd-go" aria-hidden="true">${chevronRightSvg()}</span></span>
       </button>
-      ${(foot => (foot ? '' : programReviewEntryHtml()) + foot)(foundationFootHtml(st))}
+      ${focusRowHtml()}${(foot => (foot ? '' : programReviewEntryHtml()) + foot)(foundationFootHtml(st))}
     </section>`;
 }
 
@@ -64450,6 +64954,294 @@ function renderFoundationDetail(){
     <button type="button" class="fdd-link" onclick="closeFoundation(); openProgramDetail('${onclickArg(p.id)}')">Program details</button>`;
 }
 
+/* =========================================================
+   TRAINING FOCUS — the row, the sheet, a light session  (D185)
+   ---------------------------------------------------------
+   LOOP suggests; the athlete decides. Every choice here can be made at any
+   time: when LOOP thinks it is early it says why, and the athlete can still
+   go ahead. Nothing here writes a workout.
+   ========================================================= */
+const GOAL_TO_FOCUS = { strength: 'strength', hypertrophy: 'growth', recomp: 'growth', endurance: 'endurance', general: 'plan' };
+function focusGoalKind(){ const g = athleteProfile && athleteProfile.goal; return g && GOAL_TO_FOCUS[g] ? GOAL_TO_FOCUS[g] : null; }
+function focusWeeksWords(n){ return n === 1 ? '1 training week' : n + ' training weeks'; }
+function focusZonesText(kind){
+  const z = TRAINING_FOCUS.kinds[kind] && TRAINING_FOCUS.kinds[kind].reps;
+  return z ? 'Main lift ' + z.primary + ' · other compounds ' + z.secondary + ' · isolation ' + z.accessory + ' reps' : 'Sets and reps exactly as written';
+}
+function focusTrendWords(tr){
+  if(!tr) return '';
+  if(tr.improving) return tr.improving + (tr.improving === 1 ? ' lift is' : ' lifts are') + ' still improving.';
+  if(tr.declining) return tr.declining + (tr.declining === 1 ? ' lift has' : ' lifts have') + ' started to slip.';
+  return '';
+}
+function focusRowHtml(){
+  const today = localDateStr();
+  const f = trainingFocus();
+  const pd = personalDeloadOn(today);
+  let name = focusLabel(f.kind), sub;
+  if(pd){ name = 'Deload week'; sub = 'Through ' + blockDateLabel(pd.to, true) + ' · lighter sessions'; }
+  else if(f.kind === 'plan') sub = 'Sessions as written · choose a focus';
+  else {
+    const spec = TRAINING_FOCUS.kinds[f.kind].weeks;
+    const w = f.since ? focusTrainingWeeks(f.since, today) : 0;
+    sub = (w ? focusWeeksWords(w) : 'Just started') + ' · ' + spec.min + '–' + spec.max + ' recommended';
+  }
+  if(lightSessionOn(today)) sub += ' · light session today';
+  const spoken = 'Training focus: ' + name + '. ' + sub + '. Opens focus and deload options.';
+  return `<button type="button" class="fd-focus${pd ? ' fd-focus-deload' : ''}" onclick="openFocusSheet()" aria-label="${escapeAttr(spoken)}">
+      <span class="fd-focus-k">Focus</span>
+      <span class="fd-focus-v"><span class="fd-focus-n">${escapeHtml(name)}</span><span class="fd-focus-s">${escapeHtml(sub)}</span></span>
+      <span class="fd-go" aria-hidden="true">${chevronRightSvg()}</span>
+    </button>`;
+}
+/* Without a program: LOOP's deload suggestion, or a focus that has run its recommended length. One at a time. */
+function focusFootHtml(){
+  const today = localDateStr();
+  let s = null;
+  try{ s = personalDeloadSuggestion(today); }catch(e){ s = null; }
+  if(s){
+    return `<div class="fd-foot fd-foot-suggest" role="status">
+        <span class="fd-foot-line"><span class="wk-foot-k">Deload</span>${escapeHtml(focusWeeksWords(s.weeks) + deloadSinceShort(s))}</span>
+        <span class="fd-foot-s">${s.trend.declining >= 2 ? 'A few lifts have started to slip. ' : ''}Consider a lighter week before you build again.</span>
+        <span class="fd-foot-a">
+          <button type="button" class="fd-act" onclick="openFocusSheet('deload')">Review deload</button>
+          <button type="button" class="fd-act-quiet" onclick="declinePersonalDeloadFromCard(this)">Not now</button>
+        </span>
+      </div>`;
+  }
+  const f = trainingFocus();
+  if(f.kind === 'plan' || personalDeloadOn(today)) return '';
+  const t = focusSwitchTiming(null, today);
+  if(t.verdict !== 'due') return '';
+  return `<div class="fd-foot" role="status">
+      <span class="fd-foot-line"><span class="wk-foot-k">Focus</span>${escapeHtml(focusWeeksWords(t.weeks) + ' of ' + focusLabel(f.kind))}</span>
+      <span class="fd-foot-s">A good point to take a deload or change focus.</span>
+      <span class="fd-foot-a"><button type="button" class="fd-act" onclick="openFocusSheet()">Review</button></span>
+    </div>`;
+}
+async function declinePersonalDeloadFromCard(btn){
+  if(btn && btn.disabled) return;
+  if(btn) btn.disabled = true;
+  const ok = await declinePersonalDeload();
+  if(!ok){ if(btn) btn.disabled = false; alert("That didn't save. Nothing changed."); return; }
+  renderToday();
+}
+
+/* the sheet: home (what now, choose, lighter training), switch (one focus reviewed), deload (a week reviewed) */
+let focusSheet = null;
+function openFocusSheet(view, to){
+  focusSheet = { view: view || 'home', to: to || null, busy: false };
+  renderFocusSheet();
+  const ov = document.getElementById('focusOverlay');
+  if(ov) ov.classList.add('open');
+}
+function closeFocusSheet(){
+  const ov = document.getElementById('focusOverlay');
+  if(ov) ov.classList.remove('open');
+  focusSheet = null;
+}
+function focusSheetView(view, to){ if(!focusSheet) return; focusSheet.view = view; focusSheet.to = to || null; renderFocusSheet(); }
+function focusActionsHtml(buttons){
+  const el = document.getElementById('focusActions');
+  if(!el) return;
+  el.classList.toggle('fo-stack', buttons.length > 2);
+  el.innerHTML = buttons.map(b => `<button type="button" class="${b.primary ? 'btn-primary' : 'btn-secondary'}"${b.primary && buttons.length <= 2 ? ' style="flex:1"' : ''} onclick="${b.on}">${escapeHtml(b.t)}</button>`).join('');
+}
+function renderFocusSheet(){
+  const body = document.getElementById('focusBody');
+  if(!body || !focusSheet) return;
+  const today = localDateStr();
+  const f = trainingFocus();
+  const v = focusSheet.view;
+  if(v === 'switch' && TRAINING_FOCUS.kinds[focusSheet.to]){
+    const to = focusSheet.to, k = TRAINING_FOCUS.kinds[to];
+    const t = focusSwitchTiming(to, today);
+    const fromLabel = focusLabel(f.kind);
+    let timing = '';
+    if(t.verdict === 'early'){
+      const tr = focusTrendWords(t.trend);
+      timing = `<p class="fo-warn">${escapeHtml('You’ve trained ' + focusWeeksWords(t.weeks) + ' of ' + fromLabel + '. LOOP recommends at least ' + t.min
+        + ' before judging it — results take several weeks to show.' + (tr ? ' ' + tr : '') + ' You can still switch.')}</p>`;
+    } else if(t.verdict === 'due'){
+      timing = `<p class="fo-ok">${escapeHtml(focusWeeksWords(t.weeks) + ' of ' + fromLabel + ' — a good time to change.')}</p>`;
+    }
+    body.innerHTML = `<h2>${escapeHtml(to === 'plan' ? 'Train your plan as written' : 'Switch to ' + k.label)}</h2>
+      <div class="sheet-sub">${escapeHtml(k.note)}</div>
+      ${timing}
+      <div class="ba-sec">What changes</div>
+      <p class="ba-text">${escapeHtml(to === 'plan'
+        ? 'From today, every session is exactly as your plan or program writes it.'
+        : 'From today, your loaded exercises use ' + k.label + ' rep ranges: ' + focusZonesText(to).replace(/^Main/, 'main') + '. Sets and effort stay as your plan writes them. Bodyweight, timed and assisted exercises don’t change.')}</p>
+      ${to === 'plan' ? '' : `<div class="ba-sec">Your weights</div>
+      <p class="ba-text">Where a lift’s new range is far from what you last did, LOOP estimates a starting weight from your last session, with a couple of reps in reserve. After that it progresses as usual.</p>`}
+      ${k.weeks ? `<div class="ba-sec">How long</div><p class="ba-text">${escapeHtml('LOOP recommends ' + k.weeks.min + '–' + k.weeks.max + ' weeks, then a lighter week or a change of focus.')}</p>` : ''}
+      <div class="ba-sec">What stays</div><p class="ba-text">Every workout you’ve logged, your PRs, XP and progress stay exactly as they are.</p>`;
+    focusActionsHtml(t.verdict === 'early'
+      ? [{ t: 'Switch anyway', primary: true, on: `confirmFocusSwitch('${to}', this)` }, { t: 'Keep ' + fromLabel, on: `focusSheetView('home')` }]
+      : [{ t: to === 'plan' ? 'Use my plan' : 'Switch to ' + k.label, primary: true, on: `confirmFocusSwitch('${to}', this)` }, { t: 'Cancel', on: `focusSheetView('home')` }]);
+    return;
+  }
+  if(v === 'deload'){
+    const t = deloadTiming(today);
+    const to = civilAddDays(today, TRAINING_FOCUS.deload.days - 1);
+    let why;
+    if(t.verdict === 'early'){
+      why = `<p class="fo-warn">${escapeHtml(deloadEarlyWords(t))}</p>`;
+    } else if(t.verdict === 'due'){
+      why = `<p class="fo-ok">${escapeHtml((t.trend.declining >= 2 ? 'A few lifts have started to slip. ' : '') + 'You’ve trained ' + focusWeeksWords(t.weeks)
+        + deloadSinceWords(t) + '. A lighter week now lets fatigue clear before you build again.')}</p>`;
+    } else {
+      why = `<p class="ba-text">${escapeHtml('You’ve trained ' + focusWeeksWords(t.weeks) + deloadSinceWords(t) + '. LOOP usually suggests one after ' + t.due + '; when to take one is your call.')}</p>`;
+    }
+    body.innerHTML = `<h2>Deload week</h2><div class="sheet-sub">A planned lighter week</div>
+      <div class="ba-sec">Is it the right time?</div>${why}
+      <div class="ba-sec">What changes</div><p class="ba-text">${escapeHtml(blockDateLabel(today, true) + ' through ' + blockDateLabel(to, true)
+        + ': every session has fewer working sets and easier effort, and the coach holds your weights instead of adding. These workouts aren’t used to judge your progress.')}</p>
+      <div class="ba-sec">What stays</div><p class="ba-text">Your logged workouts, PRs, XP and progress stay exactly as they are. You can end it early.</p>`;
+    const lightOk = !lightDayOn(today) && !planDeloadOn(today);
+    focusActionsHtml(t.verdict === 'early'
+      ? [{ t: 'Deload anyway', primary: true, on: 'confirmPersonalDeload(this)' }].concat(lightOk ? [{ t: 'Light session today instead', on: 'lightInsteadOfDeload()' }] : []).concat([{ t: 'Keep training', on: `focusSheetView('home')` }])
+      : [{ t: 'Start deload', primary: true, on: 'confirmPersonalDeload(this)' }, { t: 'Cancel', on: `focusSheetView('home')` }]);
+    return;
+  }
+  /* home */
+  const goal = focusGoalKind();
+  const pd = personalDeloadOn(today);
+  let running = false;
+  try{ running = hasActiveProgram(); }catch(e){ running = false; }
+  const cur = TRAINING_FOCUS.kinds[f.kind];
+  let meta = '';
+  if(f.kind !== 'plan' && cur.weeks){
+    const w = f.since ? focusTrainingWeeks(f.since, today) : 0;
+    const tr = f.since ? focusTrendWords(focusTrendSince(f.since, today)) : '';
+    meta = (w ? focusWeeksWords(w) + ' so far' : 'Just started') + ' · LOOP recommends ' + cur.weeks.min + '–' + cur.weeks.max + '.' + (tr ? ' ' + tr : '');
+  }
+  const kinds = TRAINING_FOCUS.order.map(k => {
+    const x = TRAINING_FOCUS.kinds[k];
+    const on = k === f.kind;
+    return `<button type="button" class="fo-kind" aria-pressed="${on ? 'true' : 'false'}" onclick="${on ? '' : `focusSheetView('switch','${k}')`}">
+        <span class="fo-kind-t"><span>${escapeHtml(x.label)}</span>${on ? '<span class="fo-kind-tag">Current</span>' : k === goal ? '<span class="fo-kind-tag">Your goal</span>' : ''}</span>
+        <span class="fo-kind-s">${escapeHtml(x.note)}</span>
+        <span class="fo-kind-z">${escapeHtml(focusZonesText(k))}</span>
+      </button>`;
+  }).join('');
+  let lighter = '';
+  if(running){
+    let st = null;
+    try{ st = deriveBlockState(getActiveProgram(), today); }catch(e){ st = null; }
+    if(st && st.phase === 'deload' && st.deload && st.deload.active) lighter += `<p class="fdd-text">Your program is in its deload week.</p>`;
+    else if(st && st.moves && st.moves.indexOf('deload') !== -1)
+      lighter += `<button type="button" class="fdd-move" onclick="closeFocusSheet(); openBlockAction('deload', ${st.suggest ? 'true' : 'false'})"><span class="fdd-move-t">Review deload</span><span class="fdd-move-s">${escapeHtml(st.suggest ? 'Suggested now by your program’s block.' : 'Your program’s block decides when; you can take one sooner.')}</span></button>`;
+  } else if(pd){
+    lighter += `<div class="fdd-now fdd-now-deload"><span class="fdd-k">Deload</span><span class="fdd-phase">Through ${escapeHtml(blockDateLabel(pd.to, true))}</span>
+        <span class="fdd-purpose">Fewer working sets and easier effort; the coach holds your weights.</span></div>
+      <button type="button" class="fdd-link" onclick="confirmEndPersonalDeload(this)">End deload now</button>`;
+  } else {
+    const t = deloadTiming(today);
+    lighter += `<button type="button" class="fdd-move" onclick="focusSheetView('deload')"><span class="fdd-move-t">Take a deload week</span><span class="fdd-move-s">${escapeHtml(
+      t.verdict === 'due' ? 'Suggested now — ' + focusWeeksWords(t.weeks) + deloadSinceShort(t) + '.' : t.verdict === 'early' ? (t.trend.improving ? 'Not needed yet — your lifts are still improving.' : 'Not needed yet — ' + focusWeeksWords(t.weeks) + deloadSinceShort(t) + '.') : focusWeeksWords(t.weeks) + deloadSinceShort(t) + '.')}</span></button>`;
+  }
+  if(!planDeloadOn(today)){
+    const on = lightDayOn(today);
+    lighter += `<button type="button" class="fdd-move" aria-pressed="${on ? 'true' : 'false'}" onclick="toggleLightSession(); renderFocusSheet()"><span class="fdd-move-t">${on ? 'Light session today · on' : 'Light session today'}</span><span class="fdd-move-s">${escapeHtml(on
+      ? 'Today’s workout has fewer sets and easier effort. Tap to train it in full.'
+      : 'One easier workout — fewer sets, easier effort. LOOP won’t read it as lost strength.')}</span></button>`;
+  }
+  body.innerHTML = `<h2>Training focus</h2><div class="sheet-sub">What your sessions train for. Change it any time.</div>
+    <div class="fdd-now"><span class="fdd-k">Now</span><span class="fdd-phase">${escapeHtml(cur.label)}</span>
+      <span class="fdd-purpose">${escapeHtml(cur.note)}</span>${meta ? `<span class="fdd-meta">${escapeHtml(meta)}</span>` : ''}</div>
+    <div class="fdd-sec">Choose a focus</div><div class="fo-kinds">${kinds}</div>
+    <div class="fdd-sec">Lighter training</div><div class="fdd-moves">${lighter}</div>`;
+  focusActionsHtml([{ t: 'Done', primary: true, on: 'closeFocusSheet()' }]);
+}
+async function focusSheetCommit(btn, write){
+  if(!focusSheet || focusSheet.busy || (btn && btn.disabled)) return false;
+  focusSheet.busy = true;
+  if(btn) btn.disabled = true;
+  let ok = false;
+  try{ ok = await write(); }catch(e){ ok = false; }
+  if(focusSheet) focusSheet.busy = false;
+  if(!ok){ if(btn) btn.disabled = false; alert("That didn't save. Nothing changed."); return false; }
+  renderToday();
+  return true;
+}
+async function confirmFocusSwitch(kind, btn){
+  if(await focusSheetCommit(btn, () => setTrainingFocus(kind))) focusSheetView('home');
+}
+async function confirmPersonalDeload(btn){
+  if(await focusSheetCommit(btn, () => startPersonalDeload())){ lightSessionDay = null; focusSheetView('home'); }
+}
+async function confirmEndPersonalDeload(btn){
+  if(await focusSheetCommit(btn, () => endPersonalDeload())) focusSheetView('home');
+}
+function lightInsteadOfDeload(){ lightSessionDay = localDateStr(); renderToday(); focusSheetView('home'); }
+/* A light session for today: in memory, like Time Mode, gone tomorrow. Starting it is what records it (saveLog). */
+function toggleLightSession(force){
+  const t = localDateStr();
+  const on = force === undefined ? !lightDayOn(t) : !!force;
+  lightSessionDay = on && !planDeloadOn(t) ? t : null;
+  renderToday();
+}
+function lightSessionNoteHtml(dateStr){
+  if(!lightSessionOn(dateStr)) return '';
+  return `<p class="tw-light-note"><b>Light session.</b> Fewer working sets and easier effort today. LOOP won’t read it as lost strength.</p>`;
+}
+
+/* ---------- at the end: a light session, said; one that looks like it, asked ----------
+   Looks light: of the rows that carried a planned weight, at least half finished with a top working weight at most
+   85% of it, and none heavier. Asked, never assumed: some days are lighter for a reason the athlete knows. */
+function workoutLooksLight(entry){
+  if(!entry || isDeloadWorkout(entry) || !Array.isArray(entry.exercises)) return false;
+  let planned = 0, lowered = 0, heavier = false;
+  entry.exercises.forEach(ex => {
+    const rx = ex && ex.rx, want = rx && Number(rx.load) > 0 ? Number(rx.load) : null;
+    if(!want || ex.bodyweight) return;
+    const loads = (ex.sets || []).filter(s => isPerformanceSet(s)).map(s => performedLoad(s.weight)).filter(w => w !== null);
+    if(!loads.length) return;
+    planned++;
+    const top = Math.max(...loads);
+    if(top > want) heavier = true;
+    else if(top <= want * TRAINING_FOCUS.light.loadRatio) lowered++;
+  });
+  return !heavier && planned >= TRAINING_FOCUS.light.minRows && lowered * 2 >= planned;
+}
+function summaryLightHtml(entry){
+  if(!entry) return '';
+  if(entry.light === true){
+    return `<div class="sum-light" role="status"><span><b>Light session.</b> Your next workout builds from your last full one, so today isn’t read as lost strength.</span>
+        <button type="button" class="fd-act-quiet" onclick="setWorkoutLight('${onclickArg(entry.id)}', false, this)">Count it normally</button></div>`;
+  }
+  if(!workoutLooksLight(entry)) return '';
+  return `<div class="sum-light" role="status"><span><b>A lighter day?</b> Most of your weights were well under plan. Count it as a light session and your next workout builds from your last full one.</span>
+      <button type="button" class="fd-act" onclick="setWorkoutLight('${onclickArg(entry.id)}', true, this)">Count as a light session</button></div>`;
+}
+/* The one write: the workout's light flag, through the history step every edit uses. Nothing else about it changes. */
+async function setWorkoutLight(id, on, btn){
+  if(btn && btn.disabled) return;
+  const idx = workoutLog.findIndex(l => l && String(l.id) === String(id));
+  if(idx === -1) return;
+  const previous = workoutLog[idx];
+  if((previous.light === true) === !!on) return;
+  if(btn) btn.disabled = true;
+  const updated = Object.assign({}, previous);
+  if(on) updated.light = true; else delete updated.light;
+  workoutLog[idx] = updated;
+  const ok = await persistLog();
+  if(!ok){
+    const at = workoutLog.findIndex(l => l && String(l.id) === String(id));
+    if(at !== -1 && workoutLog[at] === updated) workoutLog[at] = previous;
+    invalidateSortedLogCache();
+    if(btn) btn.disabled = false;
+    if(_logRefusal === 'windows'){ alert(STORE_WINDOWS_WORDS); return; }
+    alert("Couldn't save that. This workout is unchanged.");
+    return;
+  }
+  try{ invalidateProgramCache(); }catch(e){}
+  const now = workoutLog.find(l => l && String(l.id) === String(id)) || updated;
+  try{ showWorkoutSummary(now, prEventsForEntry(now), [], computeSessionVolumeInsight(now)); }catch(e){}
+  renderToday();
+}
+
 /* ---------- a block decision, reviewed before it is made ---------- */
 let blockActionPending = null;
 function openBlockAction(action, suggested){
@@ -64462,6 +65254,31 @@ function openBlockAction(action, suggested){
 function closeBlockAction(){
   document.getElementById('blockActionOverlay').classList.remove('open');
   blockActionPending = null;
+}
+/* An early deload, said by what LOOP actually knows: lifts measured improving, or only how few weeks it has been. */
+/* "since your last deload" only when there was one: otherwise this block's weeks, or the weeks trained so far */
+function deloadSinceWords(t){
+  return t.since === 'deload' ? ' since your last deload' : t.since === 'block' ? ' in this block' : ' so far';
+}
+function deloadSinceShort(t){
+  return t.since === 'deload' ? ' since your last' : t.since === 'block' ? ' into this block' : ' trained';
+}
+function deloadEarlyWords(t){
+  const span = t.weeks ? focusWeeksWords(t.weeks) : 'under a week of training';
+  const lead = t.trend && t.trend.improving
+    ? 'Your lifts are still improving, so a deload isn’t needed yet (' + span + deloadSinceWords(t) + ').'
+    : (t.since === 'deload' ? 'It’s been ' + span + ' since your last deload' : t.since === 'block' ? 'You’re ' + span + ' into this block' : 'You’ve trained ' + span + ' so far')
+      + ' — a deload usually pays off after ' + t.early + '–' + t.due + '.';
+  return lead + ' Taking one now is fine — expect a small, temporary strength cost and no loss of muscle. If you’re tired today, a light session may be enough.';
+}
+/* D185 — a program deload asked for early is reviewed the same way as one without a program: said, never refused */
+function deloadEarlyHtml(inProgram){
+  let t = null;
+  try{ t = deloadTiming(); }catch(e){ t = null; }
+  if(!t || t.verdict !== 'early') return '';
+  const light = !lightDayOn() && !planDeloadOn();
+  return `<p class="fo-warn">${escapeHtml(deloadEarlyWords(t))}</p>
+    ${light ? `<button type="button" class="fdd-link" onclick="${inProgram ? 'closeBlockAction(); ' : ''}toggleLightSession(true)">Light session today instead</button>` : ''}`;
 }
 /* What the block's own lifts did, from D39's evidence gates. Only ever a
    count of lifts it can speak for — never a claim about the body. */
@@ -64492,7 +65309,8 @@ function renderBlockAction(f){
     html = `<h2>Deload</h2><div class="sheet-sub">A planned lighter week</div>
       <div class="ba-sec">Why now</div><p class="ba-text">${escapeHtml(why + (trend ? ' ' + trend : ''))}</p>
       <div class="ba-sec">What a deload is</div><p class="ba-text">A week of deliberately lighter training — lighter loads or fewer hard sets — taken before the next block of work.</p>
-      <div class="ba-sec">What changes</div><p class="ba-text">${escapeHtml(blockDateLabel(win.from, true))} through ${escapeHtml(blockDateLabel(win.to, true))} becomes your deload. During it the coach holds your load instead of adding weight. Your planned sessions aren’t rewritten, so train them lighter.</p>
+      ${deloadEarlyHtml(true)}
+      <div class="ba-sec">What changes</div><p class="ba-text">${escapeHtml(blockDateLabel(win.from, true))} through ${escapeHtml(blockDateLabel(win.to, true))} becomes your deload. Each session in it has fewer working sets and easier effort, and the coach holds your load instead of adding weight.</p>
       <div class="ba-sec">What stays</div><p class="ba-text">Every workout you’ve logged, your PRs, Session Scores and progress stay exactly as they are.</p>`;
   } else if(a === 'rebuild'){
     const n = st.trainingWeeks;
@@ -64505,7 +65323,7 @@ function renderBlockAction(f){
     label = a === 'peak' ? 'Start Peak' : 'Start Intensification';
     html = `<h2>${escapeHtml(t.label)}</h2><div class="sheet-sub">${escapeHtml(a === 'peak' ? 'Optional' : t.note)}</div>
       <p class="ba-text">${escapeHtml(t.purpose)}</p>
-      <p class="ba-text">From today this block is in ${escapeHtml(t.label)}. LOOP records the change; your planned sessions stay as they are.</p>`;
+      <p class="ba-text">From today this block is in ${escapeHtml(t.label)}. The main lift in each session moves to heavier sets of fewer reps${a === 'peak' ? ', and accessories drop a set' : ''}; everything else stays as planned.</p>`;
   } else if(a === 'cancelDeload'){
     const dl = st.deloadPending || st.deload;
     label = 'Cancel deload';
@@ -68676,6 +69494,11 @@ let pendingWorkoutProgramId = null;
    later from the calendar: a session that predates D85 carries no phase and is
    read as ordinary training, which is what it was. */
 let pendingWorkoutPhase = null;
+/* D185 — a light session (chosen for the day before starting) and the training focus the workout was started under,
+   carried through the draft like the phase and written with the workout: light only when true, focus only when it is
+   not "your plan", so a workout logged as before is stored exactly as before. */
+let pendingWorkoutLight = false;
+let pendingWorkoutFocus = null;
 /* D81 — the icon and colour the athlete chose for the workout this session
    was started from, if they chose one. Carried like provenance, so the
    session and its history look like the workout that was trained. */
@@ -68766,6 +69589,8 @@ function captureActiveDraft(){
     origin: pendingWorkoutOrigin || null,
     originProgramId: pendingWorkoutProgramId || null,
     phase: pendingWorkoutPhase || null,
+    ...(pendingWorkoutLight ? { light: true } : {}),                 // D185
+    ...(pendingWorkoutFocus ? { focus: pendingWorkoutFocus } : {}),
     identity: pendingWorkoutIdentity || null,
     /* D105.1 (E29) — the plan it was started with, so a workout resumed after
        the app was closed still compares against its own plan. */
@@ -68869,6 +69694,7 @@ async function workoutFinishedElsewhere(startedAt){
   else {
     pendingDraftStartedAt = null; pendingDraftId = null; pendingWorkoutOrigin = null; pendingWorkoutProgramId = null;
     pendingWorkoutPhase = null; pendingWorkoutIdentity = null; pendingPlannedMinutes = null;
+    pendingWorkoutLight = false; pendingWorkoutFocus = null;   // D185
     renderResumeBanner();
   }
   historyRedrawSoon();
@@ -68901,6 +69727,7 @@ async function clearActiveDraft(){
   pendingWorkoutPhase = null;
   pendingWorkoutIdentity = null;
   pendingPlannedMinutes = null;
+  pendingWorkoutLight = false; pendingWorkoutFocus = null;   // D185
   try{ await LOOPStore.set(DRAFT_KEY, 'null'); }catch(e){}
   renderResumeBanner();
 }
@@ -68935,6 +69762,9 @@ function restoreDraftToSheet(draft){
      deload that ended overnight does not turn yesterday's session into
      ordinary training. */
   pendingWorkoutPhase = draft.phase || null;
+  /* D185 — a light session resumed is still a light session, under the focus it was started in */
+  pendingWorkoutLight = draft.light === true;
+  pendingWorkoutFocus = draft.focus && draft.focus !== 'plan' && TRAINING_FOCUS.kinds[draft.focus] ? draft.focus : null;
   pendingWorkoutIdentity = workoutIdentityRecordOf(draft, draft.category);
   /* D105.1 (E29) — the resumed workout's own plan, never whatever was left in
      memory; a draft written before 10.20 carries none and stays unknown. */
@@ -70262,7 +71092,8 @@ function resolveStartWorkout(cat, tplId, date){
   const unresolved = !!(prog && prog.entry && prog.entry.type === 'workout' && !prog.template);
   if(date && prog && !unresolved) return null;
   const lib = (getTemplates(cat) || []).find(t => t && t.id === tplId) || null;
-  return lib ? { template: lib, scheduled: false, date: null, programId: null, phase: null } : null;
+  /* D185 — a library workout is trained in the athlete's focus too (and their own deload): the session Start trains */
+  return lib ? { template: applySessionFocus(lib, localDateStr()), scheduled: false, date: null, programId: null, phase: null } : null;
 }
 
 async function startTemplateLog(cat, tplId, date){
@@ -70307,9 +71138,16 @@ async function startTemplateLog(cat, tplId, date){
     }catch(e){}
   }
   pendingWorkoutIdentity = workoutIdentityRecordOf(planned, cat);
+  /* D185 — a deload the athlete took without a program makes every session in it deload work (a running program's own
+     deload stays D85's: only its scheduled sessions carry it); a light session chosen for today is this one workout,
+     lighter; and the focus it is trained for goes with it. */
+  const _today185 = localDateStr();
+  if(!pendingWorkoutPhase && personalDeloadOn(_today185)) pendingWorkoutPhase = 'deload';
+  pendingWorkoutLight = lightSessionOn(_today185) && pendingWorkoutPhase !== 'deload';
+  pendingWorkoutFocus = trainingFocusOn(_today185) !== 'plan' ? trainingFocusOn(_today185) : null;
   /* Time Mode works on a COPY. The saved template keeps every exercise and
      set it was programmed with, whatever the athlete picked for today. */
-  const tpl = applyTimeModeToTemplate(planned);
+  const tpl = applyTimeModeToTemplate(sessionOnDate(planned, _today185));
   pendingLogCategory = cat;
   pendingDraftStartedAt = new Date().toISOString();
   pendingDraftId = 'draft_' + Date.now();
@@ -70326,7 +71164,7 @@ async function startTemplateLog(cat, tplId, date){
   wrap.innerHTML = '';
   /* D125 — a session the program composed inside a deload is not a normal one,
      the same reading D85 gives it once it is saved. */
-  const deloadSession = isDeloadWorkout({ phase: pendingWorkoutPhase });
+  const deloadSession = isDeloadWorkout({ phase: pendingWorkoutPhase, light: pendingWorkoutLight });   // D185
   tpl.exercises.forEach(ex => {
     /* D162 — every row from planSessionLift, the one answer every screen reads for an upcoming session: D49's load for
        today (no date, as always), a starting load the athlete chose for this session while it holds (D161), and D125's
@@ -70348,7 +71186,9 @@ async function openFreeformLog(){
      a workout normally counts; it is simply not the program’s work. */
   pendingWorkoutOrigin = 'freeform';
   pendingWorkoutProgramId = null;
-  pendingWorkoutPhase = null;
+  pendingWorkoutPhase = personalDeloadOn(localDateStr()) ? 'deload' : null;   // D185 — inside the athlete's own deload
+  pendingWorkoutLight = lightSessionOn() && pendingWorkoutPhase !== 'deload';
+  pendingWorkoutFocus = trainingFocusOn() !== 'plan' ? trainingFocusOn() : null;
   pendingWorkoutIdentity = null;
   /* D105.1 (E29) — a workout built from nothing has no plan. */
   pendingPlannedMinutes = null;
@@ -72724,8 +73564,12 @@ function saveLog(btn){
      never look at it. A session without it is not a claim
      that it was ordinary training — it is the absence of a claim, which is
      what every session logged before D85 honestly is. */
-  if(pendingWorkoutOrigin === 'program' && pendingWorkoutPhase)
+  /* D185 — and a deload the athlete took without a program: any workout started inside it is its deload work */
+  if(pendingWorkoutPhase && (pendingWorkoutOrigin === 'program' || pendingWorkoutPhase === 'deload'))
     newEntry.phase = pendingWorkoutPhase;
+  /* D185 — a light session, and the focus it was trained for (absent: "your plan", as every earlier workout) */
+  if(pendingWorkoutLight) newEntry.light = true;
+  if(pendingWorkoutFocus && pendingWorkoutFocus !== 'plan') newEntry.focus = pendingWorkoutFocus;
   /* D81 — presentation only, and only when chosen: the look the workout had
      when it was trained, so History does not change when its template does.
      Nothing that reads history for training ever looks at it. */
@@ -73279,6 +74123,9 @@ function showWorkoutSummary(entry, newPREvents, matchedNames, volumeInsight, liv
      finishing, and the wrong thing to say while looking back at an old one:
      today's recommendation for a lift last touched months ago is not a fact
      about that workout. Live only. */
+  /* D185 — a light session, said; a workout that looks like one, asked about once (never decided for the athlete) */
+  const lightEl = document.getElementById('summaryLight');
+  if(lightEl){ try{ lightEl.innerHTML = live ? summaryLightHtml(entry) : ''; }catch(e){ lightEl.innerHTML = ''; } }
   const nextEl = document.getElementById('summaryNextTime');
   if(nextEl){
     const notes = live ? computeNextTimeNotes(entry) : [];
