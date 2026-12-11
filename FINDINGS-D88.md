@@ -3646,6 +3646,21 @@ cannot tell a set finished with reps to spare from a grind without it, and it ne
 RIR keeps the plan's count (caps, reductions and the weekly ceiling still apply). Recorded so D187's growth-stall
 progression reads the same evidence. To revisit: a one-tap "how hard was that?" at the end of a lift.
 
+## E150 — A focus switch to a new rep range read as lifts declining, and a deload was suggested · P2 · PROVEN · **CLOSED (D187, LOOP 10.111)**
+
+Found by D187's audit and proven on 10.110. Bench and Row improved in every session: under Strength (225 × 5 → 240 × 5),
+then after a switch to Muscle growth (185 × 10 → 200 × 10). D39's trend (`perfTrendFor`) compared estimated 1RMs across
+the switch: Epley at 5 reps against Epley at 10 reps. So `deloadTiming` read two lifts declining and said "due", and
+`personalDeloadSuggestion` showed "A few lifts have started to slip" after 5 weeks. Program review rows could also read
+"Trending down" across the switch. Plateau already compared like with like (D185); the trend did not. Nothing stored
+was changed. Closed: a lift's trend is read in the focus of its newest session (Contract 313 E1–E4, mutant S23).
+
+## E151 — A recorded stall with reps to spare got the same answer in every focus · P3 · DESIGN · **CLOSED (D187, LOOP 10.111)**
+
+D49's plateau said "hold the weight, or switch to a similar exercise" whatever the athlete trained for. The owner's
+2026-12-10 decision is that sets follow the goal: Strength fewer sets and heavier, Muscle growth one more set, still
+progressing keeps the sets. Closed by `liftStallResponse` (§234), only on the evidence listed there (Contract 313 C–D).
+
 ## Not findings — checked and clean
 
 Recorded so a later pass does not re-litigate them.

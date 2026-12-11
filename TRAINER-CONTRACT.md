@@ -22437,3 +22437,74 @@ is that rule, not a defect, so it was left unchanged.
 weekly ceiling to the set; programs and their phases; a hand-set week; light sessions and deloads; one count
 everywhere; time; start-to-save through LOOP's own sheet; XP and records; the stored choice; the words). The rig is
 `qa/d186-volume.js`.
+
+## §234 — STALLS THE FOCUS ANSWERS, FATIGUE ACROSS LIFTS, AND A HARDER DAY (D187 · LOOP 10.111 · loop-v288)
+
+**The rule.** A stall is answered only when LOOP can show it from the athlete's own training, and the answer follows
+what the athlete trains for. Strength drops one set and goes one step heavier. Muscle growth adds one set. Endurance and
+"Your plan" hold the weight, as D49 always has. Nothing is answered from a missed workout, a blank RIR, a new rep range,
+a light session or a deload. There is one coaching engine: D187 adds no second reading of the history. It composes
+D137's plateau, D122's evidence and D186's prescribed-session evidence, and it changes only what the existing layers
+already own: the load in `progressionFor`, the set count in `applyFocusVolume`.
+
+**What a stall is** (`liftStallResponse`, cached per lift, date, focus and rep range; dropped with the history). Every
+one of these must hold:
+
+- `detectPlateau` finds the last four ordinary workouts of the lift, in the focus of its newest one, with none better
+  than the first (D126/D137). It is flat, not falling: a decline holds and rebuilds (D137) and is never answered here.
+- That focus is the one the athlete trains now. A window trained for another focus is a new rep range, not a stall.
+- The four workouts are recent and regular: the four within 42 days, the newest within 21 days of the date asked.
+- The last two workouts' top sets logged at least 1 rep in reserve. A blank RIR is no evidence. Nothing to spare is
+  D47's question (two sessions grinding under the range), not this one.
+- The newest workout's reps are inside the row's rep range. Below it is D47's; above it is D49's increase or D185's
+  new-range estimate.
+- The newest workout was prescribed by LOOP (`rx`) and every set asked was completed. A missed set is D186's reduction,
+  never a stall.
+- The date is today or later, and not inside a deload (the block's or the athlete's own) or a light session.
+
+**The answer.**
+
+| Focus | Sets (`volumeRowDecision`) | Load (`applyStallPolicy`) |
+|---|---|---|
+| Strength | one fewer, never under 2, not when the cap already moved it, never in Intensification or Peak | one `progressionIncrement` heavier, tag `increase`, `stall: 'heavier'` |
+| Muscle growth | one more, inside the focus's cap, the week's ceiling (trimmed first), two rows and one muscle a session; never in Intensification, Peak or with Time Mode | D49's hold; the words say the set only when the week's plan gave it (`volumeStallAddFor`) |
+| Endurance, Your plan | as written | D49's answer |
+
+"Keep my plan's sets" governs sets only. Under Strength the load still answers the stall.
+
+**After the stall.** Nothing is stored to remember it. Once the lift moves, the stall is gone: a heavier top set beats
+the first of the window. The Strength set comes back at the new weight, and D49 answers from there. A Muscle-growth set
+the athlete keeps completing is held without the week having to be short (the owner's "still progressing, keep the
+sets"). One left undone is withdrawn, as in D186.
+
+**A rep-range change is not a decline (E150).** D39's trend (`perfTrendFor`) now reads a lift in the focus of its newest
+session, as plateau already did (D185). Before, strength sets of 5 followed by growth sets of 10 at a lighter weight read
+as two lifts declining, and a deload was suggested. Workouts before D185 are all "your plan", so a history without a
+focus reads exactly as before.
+
+**Fatigue across lifts.** `deloadTiming` counts a lift as slipping when D39 reads it declining, or when D137 reads it
+falling: the last three workouts each worse than the one before, at one load, in its own focus
+(`liftsFallingSince`). Light sessions and deloads are set aside, blank reserve is never read as less, and weeks between
+workouts don't count. Two slipping lifts make a deload due. The suggestion is the existing one, on the Training
+Foundation card, with "Not now". In a program the block makes its own suggestion (D77A).
+
+**A harder day.** A Reduced or Low readiness check-in for today puts one line on Today's workout card. It points at the
+Light session button the card already has (`readinessLightNoteHtml`). It is never shown on a deload or for another day,
+and nothing changes until the athlete chooses. Checking in redraws the card.
+
+**One answer everywhere.** Today, Train, View workout, Start, the guide and objectives read the same set count and the
+same load. Exercise Detail, Worth Knowing, Progress's buckets and the program review name a stall the focus answers as
+Stalled, with the same next weight and its reason.
+
+**Protected.** D49, D137's plateau and its window, D122's evidence, D85, D185's zone estimate, D125, `planSessionLift`,
+D186's layer and evidence, D39's engine, readiness and recovery scores, records, XP, Session Score and the quality score
+are 10.110's word for word (Contract 313 A4). There is no storage key, no schema change, no migration, and no stored
+workout is rewritten. A moved count saves `rx.planSets` beside `rx.sets`, exactly as D186 does.
+
+**Evidence.**
+
+- Contract 313: the scenario matrix and parity with 10.110 under Your plan, Endurance and "Keep my plan's sets".
+- Mutation sweep mut187.
+- Scenario report scen187: 48 generated histories (4 focuses × 12 training stories) against 10.110, with invariants.
+- Browser rig `qa/d187-stalls.js`: five sizes and Reduce Motion.
+- Contract 312 A4 restated by reversal: `progressionFor` is held at 10.110's text.

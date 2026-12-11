@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "appId": "loop",
-  "version": "10.110",
+  "version": "10.111",
   "phase": null,
-  "status": "stable",
+  "status": "release_ready",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.110 is live (loop-v287, released 2026-12-10). Next: D187 — growth-stall progression: +1 set to the weekly limit, strength stall fewer and heavier (adaptive coaching 3 of 3).",
+  "nextAction": "LOOP 10.111 release (loop-v288): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
   "blocker": null,
-  "updatedAt": "2026-12-10T19:43:34Z"
+  "updatedAt": "2026-12-11T19:30:22Z"
 }

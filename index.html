@@ -24677,6 +24677,29 @@ const LOOP_UPDATES = [
     changes: [
       'Sets never change under “Your plan”, in a deload or a light session, or in a week you set by hand. Your past workouts, records and XP are unchanged'
     ]
+  },
+  {
+    id: 'v10-111',
+    version: 'LOOP 10.111',
+    title: 'Smarter Stalls and Recovery',
+    date: '2026-12-11',
+    swVersion: 'loop-v288',
+    summary: 'When a lift stops moving and you’ve been finishing it with reps to spare, LOOP now answers the way your focus trains: Strength goes heavier with one set fewer, Muscle growth adds a set. It also tells a new rep range from a real decline, notices when several lifts are slipping, and points you to a light session when you check in run down.',
+    newFeatures: [
+      'Strength: a lift that hasn’t improved over four workouts, with at least 1 rep in reserve on the last two, drops one set and goes one step heavier for its next session',
+      'Muscle growth: the same stall adds one set, within your weekly sets for that muscle',
+      'A Low or Reduced readiness check-in puts one line on Today’s workout pointing to the Light session button'
+    ],
+    improvements: [
+      'A deload is suggested when two lifts have each dropped two workouts running at the same weight, not only after six weeks',
+      'Exercise Detail, Worth Knowing and Progress name a stalled lift as stalled, with the same next weight Today and the workout use'
+    ],
+    bugFixes: [
+      'Switching focus to a new rep range (for example from sets of 5 to sets of 10) no longer reads as lifts declining or triggers a deload suggestion'
+    ],
+    changes: [
+      'Nothing is answered without evidence: missed workouts, blank reps in reserve, light sessions and deloads are never read as a stall or a decline. Your plan and Endurance hold as before, and your past workouts, records and XP are unchanged'
+    ]
   }
 ];
 
@@ -31284,9 +31307,10 @@ function progressionFor(exerciseName, templateReps, templateRecommended, dateStr
   const assisted = assistedProgressionAnswer(exerciseName);
   if(assisted) return assisted;
   /* D185 — and under a training focus, a rep range the lift was not last trained in starts from an estimate for it */
-  return measureWordsOf(applyFocusZonePolicy(applyPhaseProgressionPolicy(
+  /* D187 — and a stall the focus answers: Strength goes heavier, Muscle growth says the set the week gives it */
+  return measureWordsOf(applyStallPolicy(applyFocusZonePolicy(applyPhaseProgressionPolicy(
     buildProgressionRecommendation(exerciseName, templateReps, templateRecommended),
-    exerciseName, templateReps, dateStr), exerciseName, templateReps, dateStr), exerciseName, templateReps);   // D161 — the session's date, when a caller names one; D172 (E108) — said in the row's unit
+    exerciseName, templateReps, dateStr), exerciseName, templateReps, dateStr), exerciseName, templateReps, dateStr), exerciseName, templateReps);   // D161 — the session's date, when a caller names one; D172 (E108) — said in the row's unit
 }
 
 /* =========================================================
@@ -39035,7 +39059,7 @@ function worthKnowingLiftItem(name, lastDate){
   const range = exdRange(repRangeForExercise(name));
   const lift = name.trim();
   const dest = { kind: 'exercise', name };
-  if(rec.tag === 'increase' || rec.tag === 'reduce'){
+  if((rec.tag === 'increase' && !rec.stall) || rec.tag === 'reduce'){
     let last = null;
     try{ const h = exerciseSessionHistory(name, 1); last = h.length ? h[0] : null; }catch(e){ last = null; }
     if(!last || rec.weight == null || !(last.weight > 0)) return null;
@@ -39059,7 +39083,7 @@ function worthKnowingLiftItem(name, lastDate){
         + (up ? 'up ' : 'down ') + exdNum(Math.abs(change)) + ' from ' + exdNum(last.weight) + ' pounds for ' + last.topReps + ' reps last session. '
         + why + '. Opens Exercise Detail.' };
   }
-  if(rec.tag !== 'plateau') return null;
+  if(rec.tag !== 'plateau' && !rec.stall) return null;   // D187 — a stall the focus answers is drawn as the stall it is
   const state = rec.trend === 'declining' ? 'declining' : 'stalled';
   let win = null;
   try{ win = plateauWindowOf(name); }catch(e){ win = null; }
@@ -39076,7 +39100,8 @@ function worthKnowingLiftItem(name, lastDate){
   } else levels = s.vsFirst.map(v => v.verdict === 'worse' ? -1 : 0);
   const hold = wkLb(rec.weight);
   const reasons = s.steps.slice(1).map(v => v.reason);
-  const detail = state === 'stalled' ? 'Hold ' + hold + ' or switch exercise'
+  const detail = rec.stall === 'heavier' ? 'Go heavier · ' + hold : rec.stall === 'more' ? 'Hold ' + hold + ' · one more set'
+    : state === 'stalled' ? 'Hold ' + hold + ' or switch exercise'
     : reasons.some(r => r === 'WORSE_BACKOFF') ? 'Back-off sets fell · hold ' + hold
     : reasons.some(r => r === 'WORSE_MATCHED_RIR') ? 'Less in reserve · hold ' + hold
     : 'Hold ' + hold + ' and rebuild';
@@ -39087,7 +39112,9 @@ function worthKnowingLiftItem(name, lastDate){
     evidence: { window: win.map(o => ({ date: o.date, topLoad: o.topLoad, topReps: o.topReps, topRir: o.topRir })), levels, steps: s.steps.map(v => v.verdict), hold: rec.weight },
     viz: wkTraceSvg(levels, labels, state === 'declining'),
     spoken: WK_STATES[state].label + ': ' + lift + '. Last ' + win.length + ' workouts, oldest first: ' + sets.join(', ') + '. '
-      + (state === 'stalled' ? 'None beat the first. Hold ' + exdNum(rec.weight) + ' pounds, or switch to a similar exercise.'
+      + (rec.stall === 'heavier' ? 'None beat the first, with reps to spare. Go heavier: ' + exdNum(rec.weight) + ' pounds.'
+         : rec.stall === 'more' ? 'None beat the first, with reps to spare. Hold ' + exdNum(rec.weight) + ' pounds and add one set.'
+         : state === 'stalled' ? 'None beat the first. Hold ' + exdNum(rec.weight) + ' pounds, or switch to a similar exercise.'
          : 'Each of the last two fell short of the one before. ' + detail.replace(' · ', '. ') + '.') + ' Opens Exercise Detail.' };
 }
 
@@ -42029,7 +42056,7 @@ function reviewLifts(p, period, s, withTrainer){
     try{ r.short = exerciseSessionHistory(r.name, 60).filter(x => dates[x.date] && x.prescribedSets && x.workingSets < x.prescribedSets).length; }catch(e){ r.short = 0; }
     /* D137, as the trainer reads the lift now — only for a program still being trained */
     r.trainer = null;
-    if(withTrainer){ try{ const rec = progressionFor(r.name, repRangeForExercise(r.name), null); if(rec && rec.tag === 'plateau') r.trainer = rec.trend === 'declining' ? 'declining' : 'stalled'; }catch(e){ r.trainer = null; } }
+    if(withTrainer){ try{ const rec = progressionFor(r.name, repRangeForExercise(r.name), null); if(rec && (rec.tag === 'plateau' || rec.stall)) r.trainer = rec.trend === 'declining' ? 'declining' : 'stalled'; }catch(e){ r.trainer = null; } }
   });
   return rows;
 }
@@ -49126,7 +49153,8 @@ function computeProgressionBuckets(){
   getAllLoggedExerciseNames().forEach(name => {
     const rec = progressionFor(name, repRangeForExercise(name), null);
     if(!rec) return;
-    if(rec.tag === 'increase') ready.push({ name, rec });
+    if(rec.stall) stalled.push({ name, rec });   // D187 — a stall the focus answers is still a stall
+    else if(rec.tag === 'increase') ready.push({ name, rec });
     else if(rec.tag === 'plateau') stalled.push({ name, rec });
     else if(rec.tag === 'build') building.push({ name, rec });
   });
@@ -49801,6 +49829,7 @@ async function setReadinessField(field, value){
   invalidateShadowCache();
   await persistReadiness();
   renderReadinessCard();
+  try{ renderTodayWorkout(); }catch(e){}   // D187 — the workout card answers a check-in that says today is harder
 }
 
 let readinessExpanded = false;
@@ -53804,7 +53833,7 @@ const EXERCISE_REC_TONE = { increase: 'up', build: 'build', reduce: 'down', stal
 function exerciseDetailStateOf(rec){
   if(!rec) return null;
   /* D152 (E76) — an assisted lift is named as tracked, never as a coaching state (a hold would be advice LOOP cannot give). */
-  const key = rec.tag === 'plateau' ? (rec.trend === 'declining' ? 'declining' : 'stalled')
+  const key = rec.stall ? 'stalled' : rec.tag === 'plateau' ? (rec.trend === 'declining' ? 'declining' : 'stalled')   // D187
     : rec.reason === 'assistance' ? (rec.meaning === 'counterweight' ? 'assisted' : 'tracked') : rec.tag;
   return EXERCISE_REC_STATE[key] ? { key, word: EXERCISE_REC_STATE[key], tone: EXERCISE_REC_TONE[key] || 'hold' } : null;
 }
@@ -53927,7 +53956,7 @@ function deriveExerciseDetail(name){
     try{ bwWin = (bodyweightSessionHistory(raw, 4) || []).slice().reverse(); }catch(e){ bwWin = []; }
   } else if(rec && key && !assisted){
     evidence = exerciseEvidenceOf(sessions, key, unitFilter);   // D176 (E117)
-    if(rec.tag === 'plateau'){ try{ wk = worthKnowingLiftItem(raw, lastDate); }catch(e){ wk = null; } }
+    if(rec.tag === 'plateau' || rec.stall){ try{ wk = worthKnowingLiftItem(raw, lastDate); }catch(e){ wk = null; } }   // D187
   }
 
   /* D162 — the lift's next scheduled session, when it starts somewhere other than this general answer (the athlete's
@@ -58029,7 +58058,7 @@ const FOCUS_VOLUME = {
 };
 function focusSetsMode(){ return trainingFocus().sets === 'plan' ? 'plan' : 'adapt'; }
 var _volumeCache = null, _volumeBusy = false, _volumeMuscles = null;   // var: invalidateProgramCache may run before this line
-function invalidateVolumeCache(){ _volumeCache = null; _volumeMuscles = null; }
+function invalidateVolumeCache(){ _volumeCache = null; _volumeMuscles = null; _stallCache = null; _fallingCache = null; }   // D187 — and the stall readings
 /* The muscles one set of an exercise counts toward: 1 for each it mainly trains, 0.5 for each it supports. */
 function volumeMusclesOf(name){
   const k = loggedExerciseKey(String(name || ''));
@@ -58087,8 +58116,89 @@ function volumeLiftEvidence(name, beforeDate){
   }
   return out;
 }
+/* =========================================================
+   STALLS THE FOCUS ANSWERS  (Phase D187)
+   ---------------------------------------------------------
+   One reading, built only from what LOOP already decides:
+   D137's plateau (detectPlateau — the last four ordinary
+   workouts in the lift's own focus, none beating the first),
+   its window (plateauWindowOf) and D186's prescribed-session
+   evidence (volumeLiftEvidence). A lift is answered as
+   STALLED only when all of it holds:
+
+     · flat, not falling (a decline holds and rebuilds, D137)
+     · trained under the focus asking (a new rep range is
+       not a stall, D185)
+     · recent and regular: the four within six weeks, the
+       newest within three — flat across months of missed
+       training says nothing about what the sets were doing
+     · its last two workouts' top sets logged with at least
+       1 rep in reserve — reserve LOOP can see; a missing RIR
+       is no evidence, and none to spare is D47's question
+     · inside its rep range (below it is D47's question,
+       above it D49's increase or D185's new-range estimate)
+     · its latest workout prescribed by LOOP and completed
+       (a missed set is D186's reduction, never a stall)
+     · today or later, never inside a deload, a personal
+       deload or a light session
+
+   The answer follows the goal (owner, 2026-12-10):
+     Strength       'heavier' — one set fewer (never under 2)
+                    and one increment heavier
+     Muscle growth  'more'    — one set more, inside the
+                    focus's cap and the week's ceiling
+     Endurance, Your plan — nothing: D49 holds, as before.
+   Once the lift moves, the stall is gone: a growth set the
+   athlete keeps completing is held (D186), a strength set
+   comes back with the new weight. Nothing is stored.
+   ========================================================= */
+const FOCUS_STALL = { rir: 1, spanDays: 42, recentDays: 21 };
+var _stallCache = null, _fallingCache = null;   // var: dropped by invalidateVolumeCache, which may run before this line
+function liftStallResponse(name, dateStr, kind, reps){
+  if(kind !== 'growth' && kind !== 'strength') return null;
+  const d = dateStr || localDateStr();
+  if(d < localDateStr() || deloadActiveOn(d)) return null;
+  const key = [loggedExerciseKey(String(name || '')), d, kind, reps == null ? '' : String(reps)].join('|');
+  if(!_stallCache) _stallCache = {};
+  if(Object.prototype.hasOwnProperty.call(_stallCache, key)) return _stallCache[key];
+  let out = null;
+  try{ out = computeLiftStall(String(name || ''), d, kind, reps); }catch(e){ out = null; }
+  _stallCache[key] = out;
+  return out;
+}
+function computeLiftStall(name, d, kind, reps){
+  const p = detectPlateau(name);
+  if(!p || p.trend === 'declining') return null;
+  const win = plateauWindowOf(name);
+  if(!win) return null;
+  const day = x => civilDayNumber(x);
+  if(day(win[win.length - 1].date) - day(win[0].date) > FOCUS_STALL.spanDays || day(d) - day(win[win.length - 1].date) > FOCUS_STALL.recentDays) return null;
+  const key = name.trim().toLowerCase();
+  let tag = null;
+  for(const l of sortedLog()){
+    if(!l || isDeloadWorkout(l)) continue;
+    if(workoutProgressionEvidence(l, key)){ tag = workoutFocusTag(l); break; }
+  }
+  if(tag !== kind) return null;
+  const a = win[win.length - 2], b = win[win.length - 1];
+  if(a.topRir === null || b.topRir === null || a.topRir < FOCUS_STALL.rir || b.topRir < FOCUS_STALL.rir) return null;
+  const range = parseRepRange(reps);
+  if(range && (b.topReps < range.min || b.topReps > range.max)) return null;   // inside its range: above it is D49's increase or D185's new-range estimate
+  const ev = volumeLiftEvidence(name, d)[0];
+  if(!ev || ev.date !== b.date || ev.done < ev.rx) return null;
+  return kind === 'growth' ? 'more' : 'heavier';
+}
+/* Did the week's set plan give this lift a stall's set on or after a date? What a growth stall's words may claim. */
+function volumeStallAddFor(name, dateStr){
+  if(_volumeBusy || focusSetsMode() === 'plan') return false;
+  const d = dateStr || localDateStr();
+  if(trainingFocusOn(d) !== 'growth' || deloadActiveOn(d)) return false;
+  const plan = volumeWeekPlan(d);
+  const k = loggedExerciseKey(String(name || ''));
+  return Object.keys(plan.byDate).some(ds => ds >= d && plan.byDate[ds].rows.some(r => r && r.why === 'stall' && r.n > r.n0 && loggedExerciseKey(r.name) === k));
+}
 /* One row on its own: the cap, then a reduction the evidence holds, and whether the evidence would support one more. */
-function volumeRowDecision(ex, list, i, kind, dateStr){
+function volumeRowDecision(ex, list, i, kind, dateStr, phase){
   const n0 = parseInt(ex.sets, 10);
   const role = focusRoleOf(list, i);
   const cap = FOCUS_VOLUME.cap[kind][role];
@@ -58103,7 +58213,14 @@ function volumeRowDecision(ex, list, i, kind, dateStr){
     if(to < out.n){ out.n = to; out.why = 'misses'; }
     return out;
   }
+  /* D187 — a stall, answered by the focus: never in Intensification or Peak, never on top of a reduction */
+  const stall = phase === 'intensification' || phase === 'peak' ? null : liftStallResponse(ex.name, dateStr, kind, ex.reps);
+  if(stall === 'heavier'){
+    if(out.n === n0 && n0 - 1 >= FOCUS_VOLUME.floor){ out.n = n0 - 1; out.why = 'stall'; }
+    return out;
+  }
   if(kind !== 'growth' || out.n !== n0 || n0 >= cap) return out;
+  if(stall === 'more'){ out.addable = true; out.stall = true; return out; }
   /* held: LOOP added a set last time and it was completed */
   if(latest && latest.rx > latest.plan && latest.done >= latest.rx){ out.addable = true; out.heldAdd = true; return out; }
   const need = FOCUS_VOLUME.add.sessions;
@@ -58164,7 +58281,7 @@ function volumeWeekPlan(dateStr){
     const rows = list.map((ex, i) => {
       const n0 = parseInt(ex.sets, 10);
       if(!moving || !(n0 > 0) || !focusRowEligible(ex)) return { name: ex.name, n0, n: n0 > 0 ? n0 : 0, fixed: true };
-      const r = volumeRowDecision(ex, list, i, kind, s.date);
+      const r = volumeRowDecision(ex, list, i, kind, s.date, s.phase);
       r.name = ex.name;
       if(noAdd) r.addable = false;
       return r;
@@ -58188,8 +58305,10 @@ function volumeWeekPlan(dateStr){
       s.rows.forEach(r => {
         if(!r.addable || added >= FOCUS_VOLUME.add.perSession) return;
         const m = volumeMusclesOf(r.name).main;
-        if(!m || seen[m] || !(room[m] > 0) || (before[m] || 0) + 1 > spec.ceiling) return;
-        r.n = r.n0 + 1; r.why = 'added'; room[m]--; seen[m] = true; added++;
+        /* D187 — a stall's set, and a set LOOP added that the athlete keeps completing, need no shortfall: still
+           progressing, keep the sets */
+        if(!m || seen[m] || !(room[m] > 0 || r.stall || r.heldAdd) || (before[m] || 0) + 1 > spec.ceiling) return;
+        r.n = r.n0 + 1; r.why = r.stall ? 'stall' : 'added'; if(room[m] > 0) room[m]--; seen[m] = true; added++;
       });
     });
   }
@@ -58202,8 +58321,9 @@ function volumeWeekPlan(dateStr){
     const cands = [];
     sessions.forEach((s, si) => s.rows.forEach((r, ri) => {
       if(r.fixed || r.trimmed || volumeMusclesOf(r.name).direct.indexOf(over) === -1) return;
-      const rank = r.why === 'added' ? order.added : order[r.role];
-      if(rank === undefined || (r.why !== 'added' && r.n <= FOCUS_VOLUME.floor)) return;
+      const up = r.n > r.n0;   // D187 — an added set, for either reason
+      const rank = up ? order.added : order[r.role];
+      if(rank === undefined || (!up && r.n <= FOCUS_VOLUME.floor)) return;
       cands.push({ r, si, ri, rank });
     }));
     if(!cands.length){ now[over] = -Infinity; continue; }   // nothing left that may give a set: the rest stays as written
@@ -58211,7 +58331,7 @@ function volumeWeekPlan(dateStr){
     const c = cands[0].r;
     volumeAdd(now, c.name, -1);
     c.trimmed = true;
-    if(c.why === 'added'){ c.n = c.n0; c.why = null; }
+    if(c.n > c.n0){ c.n = c.n0; c.why = null; }
     else { c.n -= 1; c.why = 'week'; c.over = over; }
   }
   const value = { key, kind, cut, monday, spec, fixed, before, planWeek, after: W(), byDate: {} };
@@ -58228,7 +58348,7 @@ function volumeLoneSession(tpl, dateStr, phase, plan){
   const rows = list.map((ex, i) => {
     const n0 = parseInt(ex.sets, 10);
     if(!(n0 > 0) || !focusRowEligible(ex)) return { name: ex.name, n0, n: n0 > 0 ? n0 : 0, fixed: true };
-    const r = volumeRowDecision(ex, list, i, kind, dateStr);
+    const r = volumeRowDecision(ex, list, i, kind, dateStr, phase);
     r.name = ex.name;
     return r;
   });
@@ -58241,8 +58361,8 @@ function volumeLoneSession(tpl, dateStr, phase, plan){
     const seen = {};
     rows.forEach(r => {
       const m = volumeMusclesOf(r.name).main;
-      if(!r.addable || added >= FOCUS_VOLUME.add.perSession || !m || seen[m] || !((plan.planWeek[m] || 0) < spec.low) || (acc[m] || 0) + 1 > spec.ceiling) return;
-      r.n = r.n0 + 1; r.why = 'added'; seen[m] = true; added++; volumeAdd(acc, r.name, 1);
+      if(!r.addable || added >= FOCUS_VOLUME.add.perSession || !m || seen[m] || !((plan.planWeek[m] || 0) < spec.low || r.stall || r.heldAdd) || (acc[m] || 0) + 1 > spec.ceiling) return;
+      r.n = r.n0 + 1; r.why = r.stall ? 'stall' : 'added'; seen[m] = true; added++; volumeAdd(acc, r.name, 1);
     });
   }
   for(let i = rows.length - 1; i >= 0; i--){
@@ -58250,7 +58370,7 @@ function volumeLoneSession(tpl, dateStr, phase, plan){
     if(r.fixed || r.role === 'primary') continue;
     const over = volumeMusclesOf(r.name).direct.find(m => acc[m] > spec.ceiling + 1e-9);
     if(!over) continue;
-    if(r.why === 'added'){ r.n = r.n0; r.why = null; volumeAdd(acc, r.name, -1); continue; }
+    if(r.n > r.n0){ r.n = r.n0; r.why = null; volumeAdd(acc, r.name, -1); continue; }
     if(r.n <= FOCUS_VOLUME.floor) continue;
     r.n -= 1; r.why = 'week'; r.over = over; volumeAdd(acc, r.name, -1);
   }
@@ -58286,6 +58406,7 @@ function volumeWhyText(ex, kind){
   const why = String(ex.setsWhy);
   const label = focusLabel(kind || trainingFocusOn()).toLowerCase();
   if(why === 'added') return head + ' · 1 added for ' + label;
+  if(why === 'stall') return head + (n > Number(ex.setsFrom) ? ' · 1 added to get a stalled lift moving' : ' · 1 fewer, heavier, to get a stalled lift moving');
   if(why === 'misses') return head + ' · matching the sets you’ve been completing';
   if(why === 'cap') return head + ' · ' + focusLabel(kind || trainingFocusOn()) + ' keeps this exercise to ' + n;
   if(why.indexOf('week:') === 0){ const m = why.slice(5); return head + ' · weekly ' + (MUSCLE_LABELS[m] || m).toLowerCase() + ' work is covered'; }
@@ -58360,6 +58481,28 @@ function applyFocusZonePolicy(rec, exerciseName, templateReps, dateStr){
   };
 }
 
+/* D187 — D49's flat plateau, answered by the focus (liftStallResponse). Strength: one increment heavier, said as the
+   stall it is. Muscle growth: the load still holds, and the words say the set only when the week's plan gave it. A
+   decline, Endurance, Your plan, a past date, a deload or a light session: D49's own answer. */
+function applyStallPolicy(rec, exerciseName, templateReps, dateStr){
+  if(!rec || rec.tag !== 'plateau' || rec.trend === 'declining' || !(Number(rec.weight) > 0)) return rec;
+  const d = dateStr || localDateStr();
+  let s = null;
+  try{ s = liftStallResponse(exerciseName, d, trainingFocusOn(d), templateReps); }catch(e){ s = null; }
+  if(s === 'heavier'){
+    const from = Number(rec.weight);
+    const weight = from + (progressionIncrement(exerciseName, from) || 5);
+    return { weight, headline: `${weight} lb × ${templateReps}`,
+      why: `Stalled at ${from} lb with reps to spare — go heavier to get it moving again.`, tag: 'increase', stall: 'heavier', stallFrom: from };
+  }
+  if(s === 'more'){
+    let added = false;
+    try{ added = volumeStallAddFor(exerciseName, d); }catch(e){ added = false; }
+    if(added) return Object.assign({}, rec, { why: String(rec.why || '').split(' — ')[0] + ' — hold the weight; one more set to get it moving again.', stall: 'more' });
+  }
+  return rec;
+}
+
 /* ---------- a workout's focus (saved with it when not "your plan") ----------
    Plateau and decline compare a lift with itself across workouts trained for the SAME thing: a move from sets of 5 to
    sets of 15 at a lighter weight is a new rep range, not a stall. "Your plan" covers every workout logged before D185. */
@@ -58395,6 +58538,23 @@ function focusTrendSince(fromDate, todayStr){
   }catch(e){}
   return Object.assign({}, out);
 }
+/* D187 — fatigue across lifts, by D137's own decline: the lifts trained since a date whose last three workouts each fell
+   short of the one before at one load (in their own focus; deloads and light sessions set aside, missing reserve never
+   read as less). Counted once per date range (_fallingCache, beside FOCUS_STALL); dropped with the history. */
+function liftsFallingSince(fromDate, todayStr){
+  const today = todayStr || localDateStr();
+  const key = fromDate + '|' + today;
+  if(_fallingCache && _fallingCache.key === key) return _fallingCache.value;
+  const names = {};
+  (workoutLog || []).forEach(l => {
+    if(!l || !(l.date >= fromDate) || l.date > today || isDeloadWorkout(l)) return;
+    (l.exercises || []).forEach(ex => { if(ex && ex.name && !ex.bodyweight && !ex.skipped) names[loggedExerciseKey(ex.name)] = ex.name; });
+  });
+  let n = 0;
+  Object.keys(names).forEach(k => { try{ const p = detectPlateau(names[k]); if(p && p.trend === 'declining') n++; }catch(e){} });
+  _fallingCache = { key, value: n };
+  return n;
+}
 /* The last day of the most recent deload, whatever made it: a personal one, a program's, or a logged deload workout. */
 function lastDeloadEnd(todayStr){
   const today = todayStr || localDateStr();
@@ -58427,6 +58587,8 @@ function deloadTiming(todayStr){
   }
   const windowFrom = from && from > civilAddDays(today, -42) ? from : civilAddDays(today, -42);
   const trend = focusTrendSince(windowFrom, today);
+  /* D187 — a lift falling workout over workout is slipping too, before its six-week trend can say so */
+  trend.declining = Math.max(trend.declining, liftsFallingSince(windowFrom, today));
   const due = BLOCK_RULES.deloadAfterWeeks;
   const verdict = (weeks >= due || trend.declining >= 2) ? 'due'
     : (weeks < TRAINING_FOCUS.deload.earlyWeeks && trend.declining === 0) ? 'early' : 'ok';
@@ -64691,7 +64853,7 @@ function perfObservations(workouts){
         const obs = perfSessionObservation(rows.length === 1 ? rows[0] : { sets: [].concat(...rows.map(r => r.sets)) });
         if(obs === null) return;
         (byId[id] = byId[id] || { id, name: lift.name, points: [] })
-          .points.push({ date: w.date, e1rm: obs });
+          .points.push({ date: w.date, e1rm: obs, focus: workoutFocusTag(w) });   // D187 (E150) — and what it was trained for
       });
     });
   return byId;
@@ -64712,7 +64874,12 @@ function perfMedian(nums){
    windows are equal and disjoint; with an odd number of sessions the middle
    one is dropped so neither side can borrow from the other. */
 function perfTrendFor(entry){
-  const pts = (entry && entry.points) || [];
+  /* D187 (E150) — a lift's trend is read in the focus of its newest session, as plateau already is (D185): sets of 5 and
+     then sets of 10 at a lighter weight is a new rep range, and the lower estimate it gives is not a decline. Every
+     workout logged before D185 is "your plan", so a history without a focus reads exactly as it always has. */
+  const all = (entry && entry.points) || [];
+  const tail = all.length ? all[all.length - 1].focus : undefined;
+  const pts = all.filter(p => p.focus === tail);
   const n = pts.length;
   const out = { id: entry && entry.id, name: entry && entry.name, sessions: n,
     direction: 'insufficient', pct: null, earlyE1rm: null, lateE1rm: null,
@@ -65601,8 +65768,8 @@ function volumeDetailNoteHtml(tpl){
   return `<ul class="td-vol-list">${ch.map(ex => `<li><b>${escapeHtml(ex.name)}</b> ${escapeHtml(volumeWhyText(ex, kind))}</li>`).join('')}</ul>`;
 }
 function focusSetsPolicyText(kind){
-  if(kind === 'growth') return 'LOOP adds a set where your planned week leaves a muscle short of 10 sets and you’ve been completing yours with reps to spare, and takes one away where the week passes 20 or sets keep being missed.';
-  if(kind === 'strength') return 'LOOP keeps accessories to 3 sets and every exercise to 5, and takes a set away where a muscle’s week passes 15 or sets keep being missed. It never adds sets for Strength.';
+  if(kind === 'growth') return 'LOOP adds a set where your planned week leaves a muscle short of 10 sets and you’ve been completing yours with reps to spare, or where a lift has stalled with reps to spare, and takes one away where the week passes 20 or sets keep being missed.';
+  if(kind === 'strength') return 'LOOP keeps accessories to 3 sets and every exercise to 5, and takes a set away where a muscle’s week passes 15 or sets keep being missed. A lift that stalls with reps to spare drops a set and goes heavier. It never adds sets for Strength.';
   return 'LOOP keeps accessories to 3 sets and every exercise to 4, and takes a set away where a muscle’s week passes 15 or sets keep being missed. Higher reps don’t mean more sets.';
 }
 function focusSetsHtml(kind){
@@ -65625,8 +65792,19 @@ async function toggleFocusSetsMode(btn){
   if(await focusSheetCommit(btn, () => commitTrainingFocus(next))) renderFocusSheet();
 }
 function lightSessionNoteHtml(dateStr){
-  if(!lightSessionOn(dateStr)) return '';
+  if(!lightSessionOn(dateStr)) return readinessLightNoteHtml(dateStr);
   return `<p class="tw-light-note"><b>Light session.</b> Fewer working sets and easier effort today. LOOP won’t read it as lost strength.</p>`;
+}
+
+/* D187 — today's check-in, when it says the athlete is run down (Reduced or Low readiness), points at the light session
+   the card already offers. Only today, never on a deload, never chosen for them: the training stays theirs. */
+function readinessLightNoteHtml(dateStr){
+  const d = dateStr || localDateStr();
+  if(d !== localDateStr() || planDeloadOn(d)) return '';
+  let st = null;
+  try{ st = readinessStateFromScore(calculateReadinessScore(getTodayReadiness())); }catch(e){ st = null; }
+  if(st !== 'reduced' && st !== 'low') return '';
+  return `<p class="tw-light-note"><b>${st === 'low' ? 'Low' : 'Reduced'} readiness today.</b> A light session keeps you training with easier effort, and LOOP won’t read it as lost strength.</p>`;
 }
 
 /* ---------- at the end: a light session, said; one that looks like it, asked ----------
