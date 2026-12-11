@@ -3,11 +3,11 @@
   "appId": "loop",
   "version": "10.111",
   "phase": null,
-  "status": "release_ready",
+  "status": "stable",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.111 release (loop-v288): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
+  "nextAction": "LOOP 10.111 is live (loop-v288, released 2026-12-11); adaptive coaching arc complete. Next: E149 — a one-tap effort check after a lift so stalls and added sets need no typed RIR.",
   "blocker": null,
-  "updatedAt": "2026-12-11T19:30:22Z"
+  "updatedAt": "2026-12-11T21:06:20Z"
 }
