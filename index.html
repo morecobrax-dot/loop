@@ -12838,6 +12838,12 @@ header{ padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom:
   #logOverlay .ws-current .rest-panel:has(.rest-fb) .rest-panel-controls{ flex: 1 1 auto; justify-content: flex-end; gap: 4px; min-width: 0; }
   #logOverlay .ws-current .rest-panel:has(.rest-fb) .rest-skip-btn{ padding: 0 9px; }
 }
+/* D188 — "Reps left?" for the set just done: its words on one line, the six values on the next, each a full touch target */
+#logOverlay .ws-current .rest-panel .ef-row{ flex-wrap: wrap; row-gap: 6px; column-gap: 0; }
+#logOverlay .ws-current .rest-panel .ef-row .fb-label{ display: block; flex: 0 0 100%; margin: 0; color: var(--text-dim); }
+#logOverlay .ws-current .rest-panel .ef-row .ef-chips{ display: flex; flex: 0 0 100%; gap: 4px; }
+#logOverlay .ws-current .rest-panel .ef-row .ef-chip{ flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+#logOverlay .ws-current .rest-panel .ef-row .ef-chip.on{ background: var(--surface-3); color: var(--c-effort); border-color: rgba(240,168,69,0.45); box-shadow: inset 0 1px 0 var(--edge-hi), 0 0 0 1px rgba(240,168,69,0.30); }
 /* ---------- an unfinished workout: one language on Today and Train, one primary action ---------- */
 /* Train's card says it as Today's does (sentence case, the effort colour of a workout left open), on the quiet panel */
 #view-train .tr-resume{ background: var(--d175-panel); border: 1px solid rgba(240,168,69,0.30); box-shadow: none; }
@@ -24699,6 +24705,27 @@ const LOOP_UPDATES = [
     ],
     changes: [
       'Nothing is answered without evidence: missed workouts, blank reps in reserve, light sessions and deloads are never read as a stall or a decline. Your plan and Endurance hold as before, and your past workouts, records and XP are unchanged'
+    ]
+  },
+  {
+    id: 'v10-112',
+    version: 'LOOP 10.112',
+    title: 'One-Tap Effort',
+    date: '2026-12-12',
+    swVersion: 'loop-v289',
+    summary: 'After each set, the rest timer now asks one thing: how many reps you had left. One tap records it for that set, and LOOP’s coaching uses it straight away, before your next set.',
+    newFeatures: [
+      'Reps left? on the rest timer: tap 0, 1, 2, 3, 4 or 5+ for the set you just finished. Tap it again to clear it'
+    ],
+    improvements: [
+      'Your answer reaches the coach immediately, so the next set’s suggestion can change before you start it',
+      'It never asks for warm-ups or for timed holds and carries, and if you leave it blank twice in a row it stops asking for the rest of that workout'
+    ],
+    bugFixes: [
+      'A set added with + Add Set no longer copies the previous set’s reps in reserve, so it’s never saved with effort you didn’t record'
+    ],
+    changes: [
+      'How’d it feel? is replaced by Reps left?, a question your coaching actually uses. Skipping it is always fine: a blank is never guessed. Your past workouts, records and XP are unchanged'
     ]
   }
 ];
@@ -70446,10 +70473,8 @@ function restoreDraftToSheet(draft){
       }
     });
     if(ex.shadowRecId) row.dataset.shadowRecId = ex.shadowRecId;
-    if(ex.shadowFeedback){
-      row.dataset.shadowFeedback = ex.shadowFeedback;
-      try{ revealFeedbackStrip(row); }catch(e){}
-    }
+    /* D188 — a draft from 10.111 keeps its "How'd it feel?" answer for the shadow log; nothing asks it again */
+    if(ex.shadowFeedback) row.dataset.shadowFeedback = ex.shadowFeedback;
     if(ex.restRemaining){
       const panel = row.querySelector('.rest-panel');
       if(panel){
@@ -72663,14 +72688,101 @@ function d178TopbarStep(i, n){
   return on;
 }
 /* D178 — after the tick's own handler and D177's (registered after them, on the window): a rest the tick started carries
-   the exercise's feedback chips. A double tap D177 lets go never reaches it. */
+   the effort question for the set just done (D188 — it carried "How'd it feel?" until 10.111). A double tap D177 lets go
+   never reaches it. */
 if(typeof window !== 'undefined' && window.addEventListener){
   window.addEventListener('click', e => {
     const t = e.target;
     const btn = t && t.closest ? t.closest('#logOverlay.stepper-on .ws-current .set-complete-btn') : null;
     if(!btn) return;
-    try{ d178RestFeedback(btn.closest('.ex-log-row')); }catch(err){}
+    try{ d188EffortOnRest(btn.closest('.ex-log-row'), btn.closest('.set-row')); }catch(err){}
   });
+}
+/* D188 — ONE EFFORT QUESTION, ONE TAP, WHERE THE ATHLETE ALREADY IS.
+   Effort was asked twice and heard once. "How'd it feel?" (Too easy / Right / Too hard) rode the rest card and went only
+   to the hidden shadow trainer: no coaching rule ever read it, and LOOP cannot turn "Right" into a number of reps without
+   inventing one. RIR, which every rule reads (the next-set coach, D49, D137/D187 stalls, D186 added sets, the Session
+   Score), sat two taps deep behind each set's "RIR —" chip. Now the rest card asks the set just ticked the one question
+   the rules need — "Reps left?" 0 · 1 · 2 · 3 · 4 · 5+, the same six values the set's own picker writes — and one tap
+   writes that set's RIR through the same writer, so the coach answers before the next set. Tapping the chosen value
+   again clears it. Optional and quiet: never for a warm-up or a hold or carry counted in seconds or metres, never
+   blocking, and after two prompts in a row left unanswered LOOP stops asking for the rest of that workout (the set's chip
+   is still there). A blank stays blank: nothing is guessed, copied or carried. Estimates are most accurate close to
+   failure and right after the set (RIR studies), which is why the scale stops at 5+ and the question is asked during
+   the rest that follows. */
+const D188_RIR_VALUES = ['0', '1', '2', '3', '4', '5+'];
+const D188_QUIET_AFTER = 2;
+let _d188Quiet = { id: null, ignored: 0, last: null };
+function d188Quiet(){
+  if(_d188Quiet.id !== pendingDraftId) _d188Quiet = { id: pendingDraftId, ignored: 0, last: null };
+  return _d188Quiet;
+}
+function d188SetRir(setRow){
+  const inp = setRow && setRow.querySelector ? setRow.querySelector('.set-rir-in') : null;
+  return inp ? String(inp.value == null ? '' : inp.value) : '';
+}
+/* the one writer of a set's RIR in the workout: the set's own picker and the rest card's row both come here */
+function d188WriteSetRir(setRow, v){
+  if(!setRow || !setRow.querySelector) return false;
+  const inp = setRow.querySelector('.set-rir-in');
+  if(!inp) return false;
+  v = v == null ? '' : String(v);
+  if(v !== '' && D188_RIR_VALUES.indexOf(v) === -1) return false;
+  inp.value = v;
+  setRow.querySelectorAll('.rir-opt').forEach(b => b.classList.toggle('on', v !== '' && b.textContent.trim() === v));
+  refreshSetMeta(setRow);
+  if(v !== ''){ markRirUnderstood(); d188Quiet().ignored = 0; }
+  const exRow = setRow.closest ? setRow.closest('.ex-log-row') : null;
+  /* a done working set's reserve is the coach's evidence: told now, not at the next tick */
+  if(exRow && setRow.classList.contains('completed') && setRow.dataset.setType !== SET_TYPES.WARMUP){ try{ refreshSetCoach(exRow); }catch(e){} }
+  d188SyncEffortRow(exRow);
+  persistDraftNow();
+  return true;
+}
+/* asked of a working set just done, counted in reps, while LOOP has not been told twice running to stop */
+function d188AsksEffort(exRow, setRow){
+  if(!exRow || !setRow || !setRow.classList || !setRow.classList.contains('completed')) return false;
+  if(setRow.dataset.setType === SET_TYPES.WARMUP) return false;
+  const m = exRow.dataset ? exRow.dataset.measure : null;
+  if(m === MEASURE_TIME || m === MEASURE_DISTANCE) return false;
+  return d188Quiet().ignored < D188_QUIET_AFTER;
+}
+function d188EffortRowHtml(setRow){
+  const v = d188SetRir(setRow);
+  const list = setRow.parentNode;
+  const n = list ? Array.prototype.filter.call(list.children, r => r.dataset && r.dataset.setType !== SET_TYPES.WARMUP).indexOf(setRow) + 1 : 0;
+  const chip = x => `<button type="button" class="fb-chip ef-chip${x === v ? ' on' : ''}" aria-pressed="${x === v ? 'true' : 'false'}"` +
+    `${x === '5+' ? ' aria-label="5 or more"' : ''} onclick="d188EffortTap(this,'${x}')">${x}</button>`;
+  return `<div class="fb-strip rest-fb ef-row" role="group" aria-label="Reps left${n > 0 ? ' after set ' + n : ''}">` +
+    `<span class="fb-label">Reps left?</span><span class="ef-chips">${D188_RIR_VALUES.map(chip).join('')}</span></div>`;
+}
+function d188EffortOnRest(exRow, setRow){
+  if(!exRow || !exRow.querySelector) return false;
+  const q = d188Quiet();
+  /* the prompt before this one, left blank, is one more unanswered */
+  if(q.last && q.last !== setRow && d188SetRir(q.last) === '') q.ignored++;
+  q.last = null;
+  document.querySelectorAll('#logExercises .ef-row').forEach(r => r.remove());
+  const panel = exRow.querySelector('.rest-panel');
+  if(panel) panel._efSet = null;
+  if(!panel || panel.style.display === 'none' || !d188AsksEffort(exRow, setRow)) return false;
+  panel.insertAdjacentHTML('beforeend', d188EffortRowHtml(setRow));
+  panel._efSet = setRow;
+  q.last = setRow;
+  return true;
+}
+function d188EffortTap(btn, v){
+  const panel = btn && btn.closest ? btn.closest('.rest-panel') : null;
+  const setRow = panel ? panel._efSet : null;
+  if(!setRow || setRow.isConnected === false){ const r = btn && btn.closest ? btn.closest('.ef-row') : null; if(r) r.remove(); return false; }
+  return d188WriteSetRir(setRow, d188SetRir(setRow) === String(v) ? '' : v);
+}
+function d188SyncEffortRow(exRow){
+  const panel = exRow && exRow.querySelector ? exRow.querySelector('.rest-panel') : null;
+  const r = panel ? panel.querySelector('.ef-row') : null;
+  if(!r || !panel._efSet) return;
+  const v = d188SetRir(panel._efSet);
+  r.querySelectorAll('.ef-chip').forEach(b => { const on = b.textContent.trim() === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
 }
 
 /* D104 — the ONE writer of a set's label. In the stepper the badge shows the
@@ -72835,14 +72947,10 @@ function onWorkoutRowRemoved(at, name){
 }
 
 function setRIR(btn, v){
-  const picker = btn.closest('.rir-picker');
-  picker.querySelectorAll('.rir-opt').forEach(b => b.classList.toggle('on', b === btn));
-  picker.parentElement.querySelector('.set-rir-in').value = v;
-  refreshSetMeta(btn.closest('.set-row'));
-  markRirUnderstood();
+  /* D188 — the one writer: the rest card's row shows the same answer, and the coach hears a done set's reserve at once */
+  d188WriteSetRir(btn.closest('.set-row'), v);
   // Recording RIR is working on a set — a held rest-complete card steps aside.
   try{ dismissRestComplete(); }catch(e){}
-  persistDraftNow();
 }
 
 function addSetRow(btnEl){
@@ -72861,8 +72969,9 @@ function addSetRow(btnEl){
   const w = last ? last.querySelector('.set-weight-in').value : (rowWorkingLoad(row) !== null ? row.dataset.rxLoad : '');
   const r = (plan && ordinal <= plan.length) ? plan[ordinal - 1]
     : last ? last.querySelector('.set-reps-in').value : (plannedRepsFor(row, ordinal) || '');
-  const rir = last ? last.querySelector('.set-rir-in').value : '';
-  appendSetRow(setsList, w, r, bw, rir);
+  /* D188 (E152) — a new set's effort is its own: it starts blank, never the last set's reserve copied in, which saved an
+     RIR the athlete never gave when the set was ticked */
+  appendSetRow(setsList, w, r, bw, '');
   /* D131B — after only warm-ups, the new set is the first working set, the anchor of an exercise with no prescription */
   refreshSuggestedWarmups();
   // A new set is work outstanding again: a finished exercise stops being one.
@@ -73286,7 +73395,7 @@ function toggleSetComplete(btn){
   const warmup = row.dataset.setType === SET_TYPES.WARMUP;
   row.classList.toggle('completed', isDone);
   btn.setAttribute('aria-label', isDone ? 'Completed' : 'Mark complete');
-  try{ revealFeedbackStrip(row.closest('.ex-log-row')); }catch(e){}
+  /* D188 — the effort question rides the rest card this tick starts (d188EffortOnRest), not a strip under the sets */
   btn.setAttribute('aria-pressed', isDone ? 'true' : 'false');
   const exRow = row.closest('.ex-log-row');
   const panel = exRow ? exRow.querySelector('.rest-panel') : null;

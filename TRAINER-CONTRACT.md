@@ -22508,3 +22508,57 @@ workout is rewritten. A moved count saves `rx.planSets` beside `rx.sets`, exactl
 - Scenario report scen187: 48 generated histories (4 focuses × 12 training stories) against 10.110, with invariants.
 - Browser rig `qa/d187-stalls.js`: five sizes and Reduce Motion.
 - Contract 312 A4 restated by reversal: `progressionFor` is held at 10.110's text.
+
+## §235 — ONE EFFORT QUESTION, ONE TAP (D188 · LOOP 10.112 · loop-v289)
+
+**The rule.** LOOP asks about effort once, in the place the athlete already looks after a set, and only the question its
+coaching can use. Every rule that reads effort reads a set's reps in reserve: the next-set coach, D49, the stall (§234),
+D186's added sets and the Session Score. So the question is "Reps left?" for the set just done, and the answer is that
+set's RIR. A vague answer is never turned into a number, and a blank stays blank.
+
+**What was there.**
+- "How'd it feel?" (Too easy / Right / Too hard) rode the rest card (D178). Its answer went only to the hidden shadow
+  trainer's log. No coaching rule read it, and "Right" cannot become a number of reps without inventing one.
+- RIR, the effort every rule reads, sat two taps deep: the set's "RIR —" chip (or "Add RIR" on a finished set), then
+  the picker.
+- Effort was asked twice and heard once.
+
+**The interaction** (`d188EffortOnRest`, `d188WriteSetRir`).
+- A tick on a working set, counted in reps, starts its rest as it always did. That rest card now carries one row:
+  "Reps left?" with 0 · 1 · 2 · 3 · 4 · 5+, the six values the set's own picker has always written.
+- One tap writes that set's RIR. The set's chip says "RIR n", the picker shows it, and the draft keeps it.
+- If the set is done, the coach is asked again at once (`refreshSetCoach`), so set 2's suggestion can move before set 2
+  starts.
+- Tapping the chosen value again clears it.
+- The set's picker writes through the same writer, so the card and the set never disagree.
+- There is one row in the workout, and it belongs to the set ticked last. It is never shown for a warm-up, a hold or
+  carry counted in seconds or metres, an unticked set, or a rest that isn't running.
+- Quiet: after two prompts in a row are left blank, LOOP stops asking for the rest of that workout. Any answer starts
+  the count again. The next workout asks again. "Add RIR" stays on every finished set.
+- Why there and then: RIR estimates are most accurate close to failure and right after the set. That is why the scale
+  stops at 5+ and the question is asked during the rest that follows (RIR studies: errors grow with distance from
+  failure).
+
+**A blank stays blank (E152).** "+ Add Set" copied the last working set's RIR into the new set. Ticked as it stood, the
+set was saved with an effort the athlete never gave. A new set now starts blank. Nothing else in the workout prefills
+RIR: start paths, splits and swaps already wrote none.
+
+**"How'd it feel?" (E153).** It is no longer asked. A draft from 10.111 keeps its answer for the shadow log, and the
+functions that drew it are left as they were, uncalled. The shadow trainer's evidence panel keeps every answer already
+recorded.
+
+**Protected.** These are 10.111's word for word (Contract 314 A4):
+- saving, drafts and the rest timer;
+- every reader of RIR (the coach and its writes to later sets, D49, the stall, D186's evidence, the Session Score, the
+  quality score);
+- records, XP and the shadow log.
+
+There is no storage key, no schema change and no migration, and no stored workout is rewritten. The saved record keeps
+its shape. What it holds is what the athlete said.
+
+**Evidence.**
+- Contract 314: the file, the six values and the one writer, the live workout on the mini DOM (ask, answer, coach,
+  clear, the picker, untick, warm-up, seconds, skipped rest, quiet and its reset, a new set, no "How'd it feel?",
+  10.111 by reversal), start to save and the Session Score.
+- Mutation sweep mut188.
+- Browser rig `qa/d188-effort.js`: five sizes and Reduce Motion, with real taps, touch targets and coverage measured.

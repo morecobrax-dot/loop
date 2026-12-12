@@ -3661,6 +3661,22 @@ D49's plateau said "hold the weight, or switch to a similar exercise" whatever t
 2026-12-10 decision is that sets follow the goal: Strength fewer sets and heavier, Muscle growth one more set, still
 progressing keeps the sets. Closed by `liftStallResponse` (§234), only on the evidence listed there (Contract 313 C–D).
 
+## E152 — A set added with + Add Set copied the last set's reps in reserve, and was saved with an effort the athlete never gave · P3 · PROVEN · **CLOSED (D188, LOOP 10.112)**
+
+Found by D188's audit and proven on 10.111. `addSetRow` filled a new set from the last working set: its load, its reps,
+and its RIR. Load and reps are the plan, and they show on the set before it is ticked. RIR is only visible behind the
+set's chip, so a set ticked as it stood was saved with the previous set's reserve as its own. That reserve then fed the
+next-set coach, D49, the stall (§234), D186's added sets and the Session Score as evidence. Nothing stored before this
+is changed: a workout's sets cannot say now which RIR was typed. Closed: a new set's RIR starts blank (Contract 314 W15,
+W17 by reversal).
+
+## E153 — "How'd it feel?" asked for effort that no coaching rule read · P4 · DESIGN · **CLOSED (D188, LOOP 10.112)**
+
+The rest card's Too easy / Right / Too hard (D178) wrote only to the hidden shadow trainer's log. Every coaching rule
+reads a set's RIR, which sat two taps deep. The athlete was asked twice and heard once, and the vague answer cannot
+become a number of reps without inventing one. Closed: the rest card asks "Reps left?" and writes the set's RIR
+(§235). The old strip is no longer drawn. Answers already in the shadow log are kept.
+
 ## Not findings — checked and clean
 
 Recorded so a later pass does not re-litigate them.
