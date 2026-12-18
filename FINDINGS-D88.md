@@ -3677,6 +3677,26 @@ reads a set's RIR, which sat two taps deep. The athlete was asked twice and hear
 become a number of reps without inventing one. Closed: the rest card asks "Reps left?" and writes the set's RIR
 (§235). The old strip is no longer drawn. Answers already in the shadow log are kept.
 
+## E154 — On a 320 px phone the rest card sat over the foot of the next set · P3 · PROVEN · **CLOSED (D189, LOOP 10.113)**
+
+Measured on 10.112 at 320 × 568: after a tick, the next set's foot was at 305 and the rest card's top at 299. LOOP does
+scroll the next set clear (`revealSetRow`), but it measured the set while D177's glide was still moving it, 12 px or so
+above where it would rest, so the set looked clear and nothing scrolled. With Reduce Motion there is no glide, and 10.112
+was right. Closed: the glide's own offset is taken out of the measurement (Contract 315 R; `qa/d189-coaching.js` C5, C7).
+
+## E155 — A blank reserve decided a lift's answer and nothing said so · P3 · DESIGN · **CLOSED (D189, LOOP 10.113)**
+
+A lift at the top of its range with every set done, but no reps left logged, was told only "Keep 190 lb and match your
+previous 8 reps." A stall, an added set or a lighter weight could be held back the same way, in silence. Between sets the
+opposite was true: "No effort logged for that set" followed every blank, including the many where the answer would have
+changed nothing. Closed: one line, only where the blank decided (§236).
+
+## E156 — Contract 234's check 21 failed from 2026-12-14, on the release it had passed · TEST ONLY · **CLOSED (D189, LOOP 10.113)**
+
+The check looked up a fixed September week on the machine's own clock, then read it on the pinned one. D44 keeps about 12
+weeks, so once the real date was 12 weeks past that Monday, the lookup found nothing. The app was right. Proven by running
+the check alone on unmodified 10.112: it fails there too. Closed: the lookup is pinned, as the rest of the check is.
+
 ## Not findings — checked and clean
 
 Recorded so a later pass does not re-litigate them.

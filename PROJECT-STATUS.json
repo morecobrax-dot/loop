@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "appId": "loop",
-  "version": "10.112",
+  "version": "10.113",
   "phase": null,
-  "status": "stable",
+  "status": "release_ready",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.112 is live (loop-v289, released 2026-12-12). Next: show where coaching held back a stall or added set for missing effort, so withheld advice is never silent.",
+  "nextAction": "LOOP 10.113 release (loop-v290): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
   "blocker": null,
-  "updatedAt": "2026-12-12T21:52:55Z"
+  "updatedAt": "2026-12-18T09:22:49Z"
 }

@@ -22562,3 +22562,57 @@ its shape. What it holds is what the athlete said.
   10.111 by reversal), start to save and the Session Score.
 - Mutation sweep mut188.
 - Browser rig `qa/d188-effort.js`: five sizes and Reduce Motion, with real taps, touch targets and coverage measured.
+
+## §236 — SAY IT WHEN THE BLANK DECIDED (D189 · LOOP 10.113 · loop-v290)
+
+**The rule.** LOOP never guesses a blank reserve, and some answers need one. When a blank is what decided a lift's answer,
+LOOP says so once, in one line, with the way to answer it. When anything else is still unmet, it says nothing about effort.
+
+**Where effort is required.**
+
+| Answer | Needs |
+| --- | --- |
+| Adding weight (D49) | a logged reserve above the target |
+| Taking weight off below the range (D47) | 0 to 0.5 in reserve, logged |
+| A stall answered by the focus (D187) | at least 1 in reserve in the last two workouts |
+| A set added for muscle growth (D186) | 2 or more in reserve, on at least half the sets |
+| The next-set coach | the set's own reserve |
+
+**How it knows** (`effortHeldFor`, over `effortWhatIf`). There is no second copy of those rules. The engines that gave the
+answer are asked again, with the blank read as 0, as 1 and as 5+. If the answer moves, the blank decided it; if not, it
+didn't. So a missed set, a gap, a deload or a full week keeps the line away without being listed anywhere.
+- Only a workout with nothing logged for the lift is read this way. A partly logged one is its own evidence.
+- The readings are kept apart from the real ones, which are put back as the same objects, even after an error. Nothing
+  is stored.
+- Only when the newest workout is the blank one. If it was logged, the athlete is already doing what the line would ask,
+  and an older blank is past answering.
+- "Another set" is said only when LOOP would add one to this lift, not when its count moves because another lift's did.
+- A flat lift is already called stalled. The line says what the blank holds back: going heavier, or another set.
+- Never for a past date, a light session or a deload, an assisted or bodyweight lift, or a count in seconds or metres.
+  Never about sets when the athlete keeps their plan's sets.
+
+**Where it is said.**
+- In the workout: one row under "Last time" in the exercise's brief, before its first working set. It goes when that set
+  is ticked, and after two "Reps left?" prompts in a row are let go (§235's quiet). A row opened at another load, marked
+  Bodyweight or renamed does not carry it.
+- On Exercise Detail: one paragraph under D49's reason.
+- It is text: no card, no button and no prompt.
+
+**The next-set coach.** It named effort after every blank set. Now it does so only at the top of the range, where a
+reserve could add weight, or under the bottom, where it could take some off. Elsewhere it gives the hold. What it decides
+is unchanged: action, load and change are 10.112's for every input tested.
+
+**The next set, clear of the rest card (E154).** `revealSetRow` measured the next set while D177's glide was moving it.
+It now takes the glide's offset out (`d189GlideOffset`).
+
+**Protected.** These are 10.112's word for word (Contract 315 A4): D49's gates, the plateau and the stall, the week's
+sets, deloads, the rest card and its question, saving, drafts, records, XP, the Session Score and the quality score.
+There is no storage key, no schema change and no migration, and no stored workout is rewritten.
+
+**Evidence.**
+- Contract 315: 27 histories across the four focuses. Each line is checked by really logging the blanks and asking the
+  real engines, and each silence the same way. Also the next-set coach over a grid of sets, the workout on the mini DOM,
+  Exercise Detail, and 10.112 by reversal.
+- Mutation sweep mut189. A random-history fuzz (8,640 lift readings, three seeds): no line that logging the lift's blanks
+  would not bear out, and none missing.
+- Browser rig `qa/d189-coaching.js`: five sizes and Reduce Motion, with real taps.

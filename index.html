@@ -12844,6 +12844,11 @@ header{ padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom:
 #logOverlay .ws-current .rest-panel .ef-row .ef-chips{ display: flex; flex: 0 0 100%; gap: 4px; }
 #logOverlay .ws-current .rest-panel .ef-row .ef-chip{ flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
 #logOverlay .ws-current .rest-panel .ef-row .ef-chip.on{ background: var(--surface-3); color: var(--c-effort); border-color: rgba(240,168,69,0.45); box-shadow: inset 0 1px 0 var(--edge-hi), 0 0 0 1px rgba(240,168,69,0.30); }
+/* D189 — when a blank reserve decided the answer: one quiet line under "Last time" in the exercise's brief (a row of the
+   brief, divided by its own hairline) and under Exercise Detail's reason; the way to answer it in the effort colour */
+#logOverlay .ex-brief > .ex-effort-note{ margin: 0; padding: 10px var(--space-3) 12px; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.exd-effort{ margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-dim); }
+.ex-effort-note b, .exd-effort b{ font-weight: 600; color: var(--c-effort); }
 /* ---------- an unfinished workout: one language on Today and Train, one primary action ---------- */
 /* Train's card says it as Today's does (sentence case, the effort colour of a workout left open), on the quiet panel */
 #view-train .tr-resume{ background: var(--d175-panel); border: 1px solid rgba(240,168,69,0.30); box-shadow: none; }
@@ -24727,6 +24732,27 @@ const LOOP_UPDATES = [
     changes: [
       'How’d it feel? is replaced by Reps left?, a question your coaching actually uses. Skipping it is always fine: a blank is never guessed. Your past workouts, records and XP are unchanged'
     ]
+  },
+  {
+    id: 'v10-113',
+    version: 'LOOP 10.113',
+    title: 'Clearer Coaching',
+    date: '2026-12-18',
+    swVersion: 'loop-v290',
+    summary: 'When LOOP holds a lift only because you didn’t log how many reps you had left, it now says so, and tells you how to answer.',
+    newFeatures: [
+      'One short line before a lift’s first set, and on its Exercise page, when a missing Reps left? answer is what kept LOOP from adding weight, taking some off, adding a set or changing the plan for a stalled lift'
+    ],
+    improvements: [
+      'It only appears when your answer would really have changed the advice. If something else is missing, like an unfinished set, LOOP won’t blame the blank',
+      'Between sets, the coach mentions Reps left only when it could change your next set, instead of after every set you leave blank'
+    ],
+    bugFixes: [
+      'On small phones, the rest timer no longer covers the bottom edge of your next set'
+    ],
+    changes: [
+      'Logging effort is still optional, and the line goes quiet with Reps left? when you skip it. How LOOP coaches is the same, and your past workouts, records and XP are unchanged'
+    ]
   }
 ];
 
@@ -30974,7 +31000,7 @@ function buildProgressionRecommendation(exerciseName, templateReps, templateReco
      nothing in that unit, or the target has no unit for a lift counted in seconds or metres, it keeps its last load and
      the prescription, and no target is derived. */
   const scope = progressionMeasureScope(exerciseName, templateReps);
-  const sessions = exerciseSessionHistory(exerciseName, 5, scope.filter);
+  const sessions = effortWhatIfSessions(exerciseSessionHistory(exerciseName, 5, scope.filter));   // D189 — the history itself, except inside effortWhatIf
 
   if(sessions.length === 0){
     const elsewhere = scope.filter ? exerciseSessionHistory(exerciseName, 1) : [];
@@ -31806,7 +31832,17 @@ function deriveNextSetCoach(input){
   } else if(settled){
     out.reason = `Load already adjusted this exercise. Hold ${fmtLoad(base)} for the rest of the sets.`;
   } else if(!rirKnown){
-    out.reason = `No effort logged for that set, so the challenge cannot be judged. ${counted ? `Stay inside ${range.min}–${range.max}` : 'Keep to ' + said}.`;
+    /* D189 — the reserve is named only where it would have made this set's call: at the top of the range (adding weight
+       needs it) or under the bottom (taking weight off on effort needs it). Anywhere else the hold is the same whatever was
+       left in reserve, so the card says the hold and nothing about effort. A count in seconds or metres says what it said. */
+    const loaded = counted && !o.bodyweight;   // a bodyweight row has no load to move
+    const up = loaded && last.reps >= range.max && targetRir != null && targetRir + SET_COACH.easyOverTarget <= EFFORT_WHATIF.spare && inc > 0 && withinBounds(base + inc);
+    const down = loaded && last.reps < range.min && inc > 0 && base - inc > 0 && withinBounds(base - inc);
+    out.reason = !counted ? `No effort logged for that set, so the challenge cannot be judged. Keep to ${said}.`
+      : up ? `Log reps left for that set and LOOP can tell if it’s time to add weight. Until then, stay inside ${range.min}–${range.max}.`
+      : down ? `Log reps left for that set and LOOP can tell if the load is too heavy. Until then, stay inside ${range.min}–${range.max}.`
+      : loaded && base > 0 ? `Hold ${fmtLoad(base)} and stay inside ${range.min}–${range.max}.` : `Stay inside ${range.min}–${range.max}.`;
+    if(up || down) out.effortHeld = up ? 'up' : 'down';
   } else if(last.reps < range.min){
     out.reason = counted ? `Reps came in under ${range.min}. Hold the load and rebuild the range.`
       : `Came in under ${measureCountShort(range.min, measure)}. Hold the load and work back up to it.`;   // D174
@@ -32565,6 +32601,8 @@ function workoutProgressionEvidence(entry, key){
     });
   });
   if(!perf.length) return null;
+  /* D189 — only inside effortWhatIf: a workout with no reserve logged for the lift is read with the what-if's answer */
+  if(effortWhatIfRir() !== null && perf.every(x => x.rir === null)) perf.forEach(x => { x.rir = effortWhatIfRir(); });
   const topLoad = Math.max(...perf.map(x => x.w));
   const topReps = Math.max(...perf.filter(x => x.w === topLoad).map(x => x.r));
   const tops = perf.filter(x => x.w === topLoad && x.r === topReps);
@@ -53993,8 +54031,14 @@ function deriveExerciseDetail(name){
     try{ const u = guideUpcomingFor(key); upcoming = u ? upcomingDiffersText(u, Number(rec.weight)) : null; }catch(e){ upcoming = null; }
   }
 
+  /* D189 — when a logged reserve would have decided this answer, one line under D49's reason (effortHeldFor) */
+  let effortHeld = null;
+  if(rec && rec.mode !== 'bodyweight' && rec.mode !== 'timed' && rec.weight != null && last && key && !assisted){
+    try{ effortHeld = effortHeldFor(raw, recReps, null); }catch(e){ effortHeld = null; }
+  }
+
   return { name: raw, key, sessions, sessionCount: sessions.length, lastDate,
-    prMode, isBW, muscles, equipment, best, rec, recReps, last, points, trend, repPoints, bests, mastery,
+    prMode, isBW, muscles, equipment, best, rec, recReps, last, points, trend, repPoints, bests, mastery, effortHeld,
     state: exerciseDetailStateOf(rec), evidence, wk, bwWin, assisted, upcoming, measure: liftMeasureOf(raw),   // D172
     countUnit: scope ? scope.measure : MEASURE_REPS };   // D176 (E117) — the unit D49 read: LAST, NEXT and the workouts are said in it
 }
@@ -54247,7 +54291,8 @@ function exDetailNextHtml(d){
     + '<p class="sr-only">' + escapeHtml(said + (d.upcoming ? ' ' + d.upcoming : '')) + '</p>'
     + (d.upcoming ? '<p class="exd-plan-note" aria-hidden="true">' + escapeHtml(d.upcoming) + '</p>' : '')
     + (/^(increase|build|hold|reduce)$/.test(rec.tag) ? exDetailRangeHtml(d) : '')
-    + '<p class="exd-why">' + escapeHtml(cu ? String(rec.why).replace(/(\d[\d.]*) RIR\b/g, '$1 in reserve') : rec.why) + '</p>';   // D176 (E117) — words only
+    + '<p class="exd-why">' + escapeHtml(cu ? String(rec.why).replace(/(\d[\d.]*) RIR\b/g, '$1 in reserve') : rec.why) + '</p>'   // D176 (E117) — words only
+    + (d.effortHeld ? '<p class="exd-effort">' + escapeHtml(d.effortHeld.text) + ' <b>' + escapeHtml(d.effortHeld.ask) + '</b></p>' : '');   // D189
 }
 
 /* The one chart: actual observations only, on a date scale, no smoothing and no
@@ -58085,7 +58130,7 @@ const FOCUS_VOLUME = {
 };
 function focusSetsMode(){ return trainingFocus().sets === 'plan' ? 'plan' : 'adapt'; }
 var _volumeCache = null, _volumeBusy = false, _volumeMuscles = null;   // var: invalidateProgramCache may run before this line
-function invalidateVolumeCache(){ _volumeCache = null; _volumeMuscles = null; _stallCache = null; _fallingCache = null; }   // D187 — and the stall readings
+function invalidateVolumeCache(){ _volumeCache = null; _volumeMuscles = null; _stallCache = null; _fallingCache = null; _effortHeldCache = null; _effortWhatIfCaches = null; }   // D187 — and the stall readings; D189 — and what a logged reserve would decide
 /* The muscles one set of an exercise counts toward: 1 for each it mainly trains, 0.5 for each it supports. */
 function volumeMusclesOf(name){
   const k = loggedExerciseKey(String(name || ''));
@@ -58137,6 +58182,7 @@ function volumeLiftEvidence(name, beforeDate){
       });
     });
     if(!known) continue;   // a workout LOOP did not prescribe says nothing about LOOP's count
+    if(!rirs.length && done && effortWhatIfRir() !== null) rirs = Array.from({ length: done }, () => effortWhatIfRir());   // D189 — only inside effortWhatIf: no reserve logged
     out.push({ date: l.date, focus: workoutFocusTag(l), rx, plan, done, low: done ? low : null, reps,
       rir: rirs.length && rirs.length * 2 >= done ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null });
     if(out.length >= FOCUS_VOLUME.reduce.window) break;
@@ -58528,6 +58574,172 @@ function applyStallPolicy(rec, exerciseName, templateReps, dateStr){
     if(added) return Object.assign({}, rec, { why: String(rec.why || '').split(' — ')[0] + ' — hold the weight; one more set to get it moving again.', stall: 'more' });
   }
   return rec;
+}
+
+/* =========================================================
+   WHEN EFFORT DECIDES  (Phase D189)
+   ---------------------------------------------------------
+   A blank RIR is no evidence (D49, D47, D186, D187), and so
+   it holds a lift where a logged reserve might have moved it.
+   Said only when that is TRUE: the engines are asked again,
+   word for word, with every workout of the lift that has no
+   reserve logged at all read with one answer — 0 (taking
+   weight off), 1 (D187's bar: a flat lift is still flat and
+   now a stall) or 5+ (adding weight or a set) — and a line is
+   given only when one of them would have changed it. Every
+   other requirement (a complete session, the top of the
+   range, a flat plateau in the lift's own focus, recency,
+   the week's sets, the cap and the ceiling) is the engine's,
+   unchanged, so nothing is claimed while another is unmet.
+
+     · never on a lighter day (a deload, a light session) or
+       a past date, never for an assisted, bodyweight or timed
+       lift or a count in seconds or metres
+     · one line: what the blank held, and "Answer Reps left?"
+     · nothing is stored; nothing changes what LOOP decides
+
+   The what-if is one switch (_effortWhatIf) read where the
+   history's reserve is read (D49's sessions, D137's workout
+   evidence — the plateau and the stall — and D186's
+   evidence), with its own copies of the week
+   plan and the stall readings, so the real ones are never
+   computed under it and never read by it.
+   ========================================================= */
+const EFFORT_WHATIF = { none: 0, stall: FOCUS_STALL.rir, spare: 5 };   // 0 takes weight off, D187's bar keeps a plateau a stall, 5+ adds
+const EFFORT_HELD_WORDS = {
+  reduce: w => `Reps left weren’t logged, so LOOP can’t tell if ${w} is too heavy.`,
+  /* D49 has already said the lift is flat; what the blank holds is the focus's answer to it: heavier, or one set more */
+  heavier: () => `Reps left weren’t logged, so LOOP can’t tell if going heavier would get this lift moving.`,
+  moreSets: () => `Reps left weren’t logged, so LOOP can’t tell if another set would get this lift moving.`,
+  increase: w => `Reps left weren’t logged last time, so LOOP can’t tell if ${w} is ready to go up.`,
+  add: () => `Reps left weren’t logged, so LOOP can’t tell if you’re ready for another set.`,
+  ask: 'Answer “Reps left?” after your sets.'
+};
+var _effortWhatIf = null;         // null, or one of EFFORT_WHATIF's answers while effortWhatIf runs
+var _effortHeldCache = null, _effortWhatIfCaches = null;   // var: dropped by invalidateVolumeCache, which may run before this line
+function effortWhatIfRir(){
+  return _effortWhatIf && Object.prototype.hasOwnProperty.call(EFFORT_WHATIF, _effortWhatIf) ? EFFORT_WHATIF[_effortWhatIf] : null;
+}
+/* D49's sessions with no reserve logged at all, read with the what-if's answer (a session with any logged reserve is its own) */
+function effortWhatIfSessions(list){
+  const v = effortWhatIfRir();
+  if(v === null || !Array.isArray(list)) return list;
+  return list.map(s => s && !((s.rirSets || 0) > 0 && s.avgRir != null)
+    ? Object.assign({}, s, { avgRir: v, rirSets: Math.max(1, s.workingSets || s.setsLogged || 1) }) : s);
+}
+function effortWhatIf(mode, fn){
+  if(!_effortWhatIfCaches) _effortWhatIfCaches = {};
+  const mine = _effortWhatIfCaches[mode] || (_effortWhatIfCaches[mode] = { volume: null, stall: null, falling: null });
+  const real = { volume: _volumeCache, stall: _stallCache, falling: _fallingCache }, was = _effortWhatIf;
+  _effortWhatIf = mode; _volumeCache = mine.volume; _stallCache = mine.stall; _fallingCache = mine.falling;
+  try{ return fn(); }
+  finally {
+    mine.volume = _volumeCache; mine.stall = _stallCache; mine.falling = _fallingCache;
+    _effortWhatIf = was; _volumeCache = real.volume; _stallCache = real.stall; _fallingCache = real.falling;
+  }
+}
+/* The lift's next row in the week's set plan, on or after a date: its date, its count and why it moved. Null where
+   applyFocusVolume moves nothing: the athlete keeps their plan's sets, or that day is inside their own deload. */
+function effortRowSets(name, d){
+  if(focusSetsMode() === 'plan') return null;
+  let plan = null;
+  try{ plan = volumeWeekPlan(d); }catch(e){ plan = null; }
+  if(!plan || !plan.byDate) return null;
+  const k = loggedExerciseKey(String(name || ''));
+  const dates = Object.keys(plan.byDate).filter(ds => ds >= d).sort();
+  for(const ds of dates){
+    const r = ((plan.byDate[ds] || {}).rows || []).find(x => x && loggedExerciseKey(x.name) === k);
+    if(r) return personalDeloadOn(ds) ? null : { date: ds, n: r.n, why: r.why || null };
+  }
+  return null;
+}
+/* THE ONE QUESTION: did a blank reserve decide this lift's answer for a date? { kind, text, ask } or null */
+function effortHeldFor(name, templateReps, dateStr){
+  const raw = String(name == null ? '' : name);
+  const k = loggedExerciseKey(raw);
+  if(!k || _effortWhatIf || _volumeBusy) return null;
+  const d = dateStr || localDateStr();
+  if(d < localDateStr() || deloadActiveOn(d)) return null;
+  let kind = 'plan';
+  try{ kind = trainingFocusOn(d); }catch(e){ kind = 'plan'; }
+  const key = [k, templateReps == null ? '' : String(templateReps), d, kind, focusSetsMode(), selectedWorkoutMinutes, timeModeDay, lightSessionDay].join('|');
+  if(!_effortHeldCache) _effortHeldCache = {};
+  if(Object.prototype.hasOwnProperty.call(_effortHeldCache, key)) return _effortHeldCache[key];
+  let out = null;
+  try{ out = computeEffortHeld(raw, templateReps, d); }catch(e){ out = null; }
+  _effortHeldCache[key] = out;
+  return out;
+}
+function computeEffortHeld(raw, templateReps, d){
+  if(assistedProgressionAnswer(raw) || bodyweightProgressionFor(raw, d) || timedLiftAnswer(raw, templateReps)) return null;
+  if(measureForPrescription(raw, templateReps) !== MEASURE_REPS) return null;
+  const real = progressionFor(raw, templateReps, null, d);
+  if(!real || real.rezone || !(Number(real.weight) > 0)) return null;
+  const w = fmtLoad(Number(real.weight));
+  const say = (kind, words) => ({ kind, weight: Number(real.weight), text: EFFORT_HELD_WORDS[words || kind](w), ask: EFFORT_HELD_WORDS.ask });
+  /* the newest workout logged its reserve: the athlete is doing what the line would ask, and an older blank is past answering */
+  const s0 = exerciseSessionHistory(raw, 1, progressionMeasureScope(raw, templateReps).filter)[0];
+  if(!s0 || ((s0.rirSets || 0) > 0 && s0.avgRir != null)) return null;
+  /* taking weight off first: it is the one answer that protects the athlete */
+  if(real.tag !== 'reduce'){
+    const lo = effortWhatIf('none', () => progressionFor(raw, templateReps, null, d));
+    if(lo && !lo.rezone && lo.tag === 'reduce') return say('reduce');
+  }
+  const now = effortRowSets(raw, d);
+  const ask = mode => effortWhatIf(mode, () => ({ rec: progressionFor(raw, templateReps, null, d), row: now ? effortRowSets(raw, d) : null }));
+  const more = alt => !!(now && alt.row && alt.row.date === now.date && alt.row.n > now.n);
+  /* a flat lift read at D187's bar: a stall the focus would answer (heavier, or a set the week gives it) */
+  const st = ask('stall');
+  if(st.rec && !st.rec.rezone && st.rec.stall === 'heavier' && real.stall !== 'heavier') return say('stall', 'heavier');
+  if(more(st) && st.row.why === 'stall') return say('stall', 'moreSets');
+  /* reps to spare: D49's increase, or D186's added set */
+  const hi = ask('spare');
+  if(hi.rec && !hi.rec.rezone && hi.rec.tag === 'increase' && real.tag !== 'increase') return hi.rec.stall === 'heavier' ? say('stall', 'heavier') : say('increase');
+  /* a set LOOP would add to this lift — never a count that only moves because another lift's did */
+  if(more(hi) && hi.row.why === 'stall') return say('stall', 'moreSets');
+  if(more(hi) && hi.row.why === 'added') return say('add');
+  return null;
+}
+/* THE WORKOUT'S LINE: before an exercise's first working set, under "Last time" in its brief — why LOOP held it, when a
+   blank reserve decided that (effortHeldFor). Not on a bodyweight row or a lighter day, not once a working set is done (the
+   coach speaks then), and not once the athlete has let "Reps left?" go in this workout (D188's quiet). */
+function d189PaintEffortNote(exRow){
+  if(!exRow || !exRow.querySelector) return null;
+  const brief = exRow.querySelector('.ex-brief');
+  if(!brief) return null;
+  let held = null;
+  try{
+    const ev = liveSetEvidence(exRow);
+    if(!ev.performed.length && !ev.bodyweight && !ev.deload && ev.rx && ev.rx.reps && d188Quiet().ignored < D188_QUIET_AFTER)
+      held = effortHeldFor(ev.exerciseName, ev.rx.reps, d189WorkoutDate());
+    /* a row opened at another load (the athlete's own choice for the lift) is not the weight this line is about */
+    if(held && ev.rx.load > 0 && ev.rx.load !== held.weight) held = null;
+  }catch(e){ held = null; }
+  let slot = brief.querySelector('.ex-effort-note');
+  if(!held){ if(slot) slot.remove(); return null; }
+  if(!slot){
+    slot = document.createElement('p');
+    slot.className = 'ex-effort-note';
+    const ctx = brief.querySelector('.ex-context');
+    if(ctx && ctx.parentNode === brief && ctx.nextSibling) brief.insertBefore(slot, ctx.nextSibling); else brief.appendChild(slot);
+  }
+  slot.innerHTML = escapeHtml(held.text) + ' <b>' + escapeHtml(held.ask) + '</b>';
+  return held;
+}
+/* the date the open workout is logged for (the sheet's own field), else today */
+function d189WorkoutDate(){
+  const el = typeof document !== 'undefined' && document.getElementById ? document.getElementById('logDate') : null;
+  return el && el.value ? el.value : localDateStr();
+}
+/* the vertical offset a transform puts on a row this frame (D177's glide), 0 when none */
+function d189GlideOffset(el){
+  let t = '';
+  try{ t = String(getComputedStyle(el).transform || ''); }catch(e){ return 0; }
+  const m = /^matrix(3d)?\(([^)]*)\)$/.exec(t);
+  if(!m) return 0;
+  const v = m[2].split(',').map(Number);
+  const y = m[1] ? v[13] : v[5];
+  return Number.isFinite(y) ? y : 0;
 }
 
 /* ---------- a workout's focus (saved with it when not "your plan") ----------
@@ -71169,6 +71381,7 @@ function renderWorkoutStep(opts){
      name and date, not a row of chips above every exercise of it. */
   sheet.classList.toggle('ws-at-finish', i === STEP_FINISH);
   try{ d178TopbarStep(i, rows.length); }catch(e){}   // D178
+  try{ if(rows[i]) d189PaintEffortNote(rows[i]); }catch(e){}   // D189 — the exercise in front of the athlete: why its weight held, when a blank reserve decided it
 
   /* The finish action exists on the review step and nowhere else. Inside the
       stepper it lives in the navigation itself (D59): the review step used to
@@ -73539,7 +73752,10 @@ function revealSetRow(setRow){
   let padBottom = 0;
   try{ padBottom = parseFloat(getComputedStyle(scroll).paddingBottom) || 0; }catch(e){}
   const limit = view.bottom - padBottom - (panelShown ? panel.offsetHeight + 8 : 0) - 4;
-  const box = setRow.getBoundingClientRect();
+  /* D189 — where the set SITS, not where D177's glide draws it this frame: the glide starts each row where it was drawn
+     (a translateY it then lets go of), and read through it a set looked clear of the card it ends up under (320 × 568) */
+  const r0 = setRow.getBoundingClientRect(), ty = d189GlideOffset(setRow);
+  const box = { top: r0.top - ty, bottom: r0.bottom - ty };
   const over = box.bottom - limit;
   if(over <= 1) return;
   const by = Math.min(over, Math.max(0, box.top - view.top - 8));
@@ -73843,6 +74059,7 @@ function toggleBW(checkbox){
   row.querySelectorAll('.set-weight-in').forEach(inp => { inp.disabled = checkbox.checked; if(checkbox.checked) inp.value=''; });
   /* D131B — Bodyweight has no load to ramp, and the loads it cleared (done ones too) were preparation */
   refreshSuggestedWarmups();
+  try{ d189PaintEffortNote(row); }catch(e){}   // D189 — a bodyweight row has no load to hold
 }
 
 /* =========================================================
