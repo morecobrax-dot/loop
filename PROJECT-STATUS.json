@@ -3,11 +3,11 @@
   "appId": "loop",
   "version": "10.113",
   "phase": null,
-  "status": "release_ready",
+  "status": "stable",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.113 release (loop-v290): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
+  "nextAction": "LOOP 10.113 is live (loop-v290). Next: make coaching and Exercise Detail open faster on long histories (hundreds of workouts).",
   "blocker": null,
-  "updatedAt": "2026-12-18T09:22:49Z"
+  "updatedAt": "2026-12-18T10:04:18Z"
 }
