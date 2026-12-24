@@ -22616,3 +22616,77 @@ There is no storage key, no schema change and no migration, and no stored workou
 - Mutation sweep mut189. A random-history fuzz (8,640 lift readings, three seeds): no line that logging the lift's blanks
   would not bear out, and none missing.
 - Browser rig `qa/d189-coaching.js`: five sizes and Reduce Motion, with real taps.
+
+## §237 — QUICK ON A LONG HISTORY (D190 · LOOP 10.114 · loop-v291)
+
+**What changed is which workouts a reader visits, and how often. No rule, answer or stored value changed.**
+
+Measured first, on deterministic athletes with 50, 300, 900 and 1,500 workouts (real Edge, 390 × 844, 4× CPU throttle).
+The bottleneck was not drawing. It was finding: an engine asking about one lift walked every workout, and a screen asks
+about dozens of lifts, several questions each.
+
+### What was slow, and what it does now
+
+- **One lift's trend worked out every lift's trend** (`exerciseTrendFor`), and Mastery asks once per lift. It now works out
+  one. This was most of the wait after a save.
+- **Every reader of one lift walked the whole log.** `workoutsWithLift(key, list)` now gives each lift its own list: the
+  same workout objects, in the same order (sorted, or as stored). Rows are still read by the functions that always read them.
+- **Plateau detection read a lift's whole history** to judge its last four workouts. It now reads newest first and stops.
+- **Asked many times, now worked out once per change:** a lift's unit, the logged names, an exercise's default unit, the
+  record stream, and a block's state for each date (it kept only the last date asked).
+- The week streak reads each workout's day once. A week label no longer builds a date formatter.
+
+### What keeps it honest
+
+- Nothing is stored. Everything kept lives in memory and starts empty at each launch.
+- The lists drop with `invalidateSortedLogCache`, which every history change already calls. They are also re-read when the
+  log is another array, another length, or has another first or last workout.
+- A block's state is kept for the sorted log and the day it was worked out on, because an open pause runs to today.
+- Shared lists are frozen. Names and records are handed out as copies.
+- **A new reader of one lift uses `workoutsWithLift`**, never a walk of the log. **A new kept answer drops where the
+  history's others drop.**
+
+### Measured (10.113 → 10.114)
+
+Full speed (desktop), median of three alternating rounds, by workouts logged:
+
+| ms | 50 | 300 | 900 | 1,500 |
+| --- | --- | --- | --- | --- |
+| Open LOOP | 453 → 287 | 1,049 → 349 | 2,670 → 449 | 4,636 → 652 |
+| Every screen redrawn after a change | 210 → 89 | 852 → 107 | 2,434 → 210 | 4,368 → 252 |
+| Today, nothing changed | 83 → 41 | 130 → 57 | 314 → 61 | 373 → 54 |
+| Progress overview after a change | 92 → 25 | 545 → 44 | 1,910 → 75 | 3,397 → 149 |
+| Exercise Detail after a change | 62 → 86 | 143 → 70 | 234 → 109 | 451 → 148 |
+| Start a workout after a save | 109 → 139 | 127 → 101 | 189 → 108 | 260 → 126 |
+| Finish: until the summary shows | 158 → 153 | 318 → 197 | 580 → 298 | 971 → 487 |
+| Delete, until redrawn | 210 → 107 | 880 → 183 | 2,792 → 286 | 4,565 → 465 |
+| Tick a set (mean) | 15 → 16 | 13 → 15 | 13 → 13 | 14 → 15 |
+
+4× CPU throttle, nearer a phone. 50 and 300: median of three. 900: one round:
+
+| ms | 50 | 300 | 900 |
+| --- | --- | --- | --- |
+| Open LOOP | 3,376 → 2,179 | 8,444 → 2,354 | 23,085 → 3,488 |
+| Every screen redrawn after a change | 1,562 → 544 | 5,959 → 963 | 21,705 → 1,642 |
+| Today, nothing changed | 596 → 317 | 1,160 → 380 | 1,932 → 411 |
+| Progress overview after a change | 699 → 146 | 4,262 → 296 | 17,388 → 699 |
+| Exercise Detail after a change | 452 → 376 | 974 → 561 | 2,133 → 791 |
+| Start a workout after a save | 1,016 → 581 | 1,068 → 813 | 1,597 → 953 |
+| Finish: until the summary shows | 1,279 → 1,127 | 2,194 → 1,364 | 4,842 → 2,290 |
+| Delete, until redrawn | 1,798 → 1,184 | 7,031 → 1,296 | 22,326 → 2,417 |
+| Tick a set (mean) | 92 → 87 | 88 → 91 | 88 → 82 |
+
+At 1,500 and 4×, 10.114 opens in 4,024 ms and redraws every screen in 2,308 ms (one round); 10.113 did not finish the pass in
+seven minutes. At 50 workouts the two are close and single figures move by a third between rounds.
+
+What is left is one honest recalculation after a change, writing the history to storage, and layout. All grow with the log,
+slowly. Slicing work with `scheduler.yield()` was considered and not used: Safari does not support it, and removing the
+repeated work was enough.
+
+### Held by
+
+- Contract 316: 10.113 by reversal; every engine's answer on three histories against 10.113's own text; fifteen kinds of
+  change, each compared with a fresh reading; and the amount of work counted, never timed.
+- Mutation sweep mut190. A lockstep fuzz of random changes on 10.113, 10.114 and an always-fresh copy.
+- Browser rig `qa/d190-performance.js`: five sizes and Reduce Motion, real presses, two windows, a restored backup, and
+  every screen's words and boxes against 10.113.

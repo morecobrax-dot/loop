@@ -24753,6 +24753,24 @@ const LOOP_UPDATES = [
     changes: [
       'Logging effort is still optional, and the line goes quiet with Reps left? when you skip it. How LOOP coaches is the same, and your past workouts, records and XP are unchanged'
     ]
+  },
+  {
+    id: 'v10-114',
+    version: 'LOOP 10.114',
+    title: 'Faster with a Long History',
+    date: '2026-12-24',
+    swVersion: 'loop-v291',
+    summary: 'LOOP now stays quick after hundreds of workouts. Opening the app, saving a workout and opening Progress or an exercise all take much less time.',
+    newFeatures: [],
+    improvements: [
+      'LOOP opens faster when you have a long history, and Today is ready sooner',
+      'After you save, edit or delete a workout, your screens update much faster',
+      'Progress, Mastery and Exercise pages open faster, even with 1,500 workouts logged'
+    ],
+    bugFixes: [],
+    changes: [
+      'Only the speed is different. Your coaching, weights, records, XP and Session Scores are worked out exactly as before, and your past workouts are unchanged'
+    ]
   }
 ];
 
@@ -30798,7 +30816,7 @@ function exerciseSessionHistory(exerciseName, limit, measure){
   const key = exerciseName.trim().toLowerCase();
   const sessions = [];
   const deloaded = [];                 // D85 — kept only as a last resort, below
-  for(const l of sortedLog()){
+  for(const l of workoutsWithLift(key)){
     /* D96C-3 — D88 finding E15(a). Every LOADED row of this lift in the workout,
        as one session. D49 reads loaded work only, as it always has: a ticked row
        was never its evidence, and it no longer hides a loaded row logged after
@@ -31557,7 +31575,7 @@ function bodyweightSessionHistory(exerciseName, limit){
   const sessions = [], deloaded = [];
   const rirOf = st => { const r = parseFloat(st && st.rir); return Number.isFinite(r) ? r : null; };
   let mixed = false;
-  sortedLog().forEach(l => {
+  workoutsWithLift(key).forEach(l => {
     if(mixed) return;
     const rows = workoutExerciseRows(l, key);
     if(!rows) return;
@@ -32050,7 +32068,7 @@ function refreshSetCoach(exRow){
 
 function getPreviousSets(exerciseName){
   const key = exerciseName.trim().toLowerCase();
-  const logs = sortedLog();
+  const logs = workoutsWithLift(key);
   for(const l of logs){
     /* D96C-3 — the last workout's whole performance of this lift, read exactly as
        the capability history reads a session, not its first row. */
@@ -32112,9 +32130,11 @@ function estimate1RM(weight, reps){
    did, because an estimated-strength trend needs a load. A lift logged both ways
    is therefore still named by the spelling on its LOADED rows. */
 function getLoggedExerciseNames(){
+  const ix = liftIndexOf(workoutLog);   // D190 — listed once per change to the log; a caller gets its own copy
+  if(ix.loadedNames) return ix.loadedNames.slice();
   const rawRows = new Map();
   workoutLog.forEach(l => l.exercises.forEach(ex => { if(!ex.bodyweight) rawRows.set(ex.name, (rawRows.get(ex.name) || 0) + 1); }));
-  return oneNamePerLoggedExercise(rawRows);
+  return (ix.loadedNames = oneNamePerLoggedExercise(rawRows)).slice();
 }
 
 function computeMonthSummary(){
@@ -32190,7 +32210,11 @@ function computeExerciseTrends(){
    changed. */
 function exerciseTrendFor(name){
   const key = loggedExerciseKey(name);
-  return computeExerciseTrends().find(t => loggedExerciseKey(t.name) === key) || null;
+  /* D190 — that list's row for this lift, read alone. It was found by drawing up the whole list, every lift over every
+     workout, and Mastery asks once per lift: at 1,500 workouts that was most of the wait after a save. */
+  const listed = getLoggedExerciseNames().find(n => loggedExerciseKey(n) === key);
+  const t = listed === undefined ? null : exerciseTrendFromPoints(compute1RMTrend(listed));
+  return t ? { name: listed, sessions: t.sessions, pct: t.pct, dir: t.dir } : null;
 }
 /* =========================================================
    WHAT A LOGGED COUNT MEASURES  (Phase D172)
@@ -32221,11 +32245,18 @@ function prescriptionMeasure(reps){
   if(/\d\s*(m|metre|metres|meter|meters)\b/.test(s)) return MEASURE_DISTANCE;
   return null;
 }
+var _measureDefaults = new Map();   // D190 — from the name alone (the registry never changes while LOOP runs)
 /* the exercise's own kind: a timed hold or carry (the registry's `timed`, or LOOP's name reading for an uncatalogued one) */
 function exerciseMeasureDefault(name){
-  let id = null;
-  try{ id = resolveExerciseId(String(name || '')); }catch(e){ id = null; }
-  try{ return substitutionIsHold(id, String(name || '')) ? MEASURE_TIME : MEASURE_REPS; }catch(e){ return MEASURE_REPS; }
+  const said = String(name || '');
+  /* D190 — asked of every logged row, answered once per name; dropped with the exercise ids */
+  const known = _measureDefaults.get(said);
+  if(known) return known;
+  let id = null, m = MEASURE_REPS;
+  try{ id = resolveExerciseId(said); }catch(e){ id = null; }
+  try{ m = substitutionIsHold(id, said) ? MEASURE_TIME : MEASURE_REPS; }catch(e){ m = MEASURE_REPS; }
+  _measureDefaults.set(said, m);
+  return m;
 }
 /* a row being logged: what its prescription states, else what the exercise is */
 function measureForPrescription(name, reps){
@@ -32245,9 +32276,15 @@ function measureOfEntry(ex){
 /* a lift across its history: its one measure, or UNKNOWN when rows disagree or any is unknown */
 function liftMeasureOf(name){
   const key = String(name == null ? '' : name).trim().toLowerCase();
-  const seen = {};
-  try{ (workoutLog || []).forEach(l => (workoutExerciseRows(l, key) || []).forEach(ex => { seen[measureOfEntry(ex)] = true; })); }catch(e){}
-  const ms = Object.keys(seen);
+  /* D190 — read once per change to the log: every engine asks it of every lift, several times over */
+  let ms = null, memo = null;
+  try{ memo = liftIndexOf(workoutLog || []).measures; ms = memo.get(key) || null; }catch(e){ memo = null; }
+  if(!ms){
+    const seen = {};
+    try{ workoutsWithLift(key, workoutLog || []).forEach(l => (workoutExerciseRows(l, key) || []).forEach(ex => { seen[measureOfEntry(ex)] = true; })); }catch(e){}
+    ms = Object.keys(seen);
+    if(memo) memo.set(key, ms);
+  }
   if(!ms.length) return exerciseMeasureDefault(name);
   return ms.length === 1 ? ms[0] : MEASURE_UNKNOWN;
 }
@@ -32333,7 +32370,7 @@ function workoutLiftMeasure(entry, key){
 /* The unit of the newest workout that logged the lift (on or before a date, when one is named). */
 function newestLiftMeasure(name, onOrBefore){
   const key = loggedExerciseKey(String(name == null ? '' : name));
-  const log = sortedLog();
+  const log = workoutsWithLift(key);
   for(let i = 0; i < log.length; i++){
     if(onOrBefore && log[i].date > onOrBefore) continue;
     const m = workoutLiftMeasure(log[i], key);
@@ -32549,7 +32586,7 @@ function compute1RMTrend(exerciseName){
   if(exerciseLoadMeaning(exerciseName)) return [];
   const key = exerciseName.trim().toLowerCase();
   const points = [];
-  sortedLog().slice().reverse().forEach(l => {
+  workoutsWithLift(key).slice().reverse().forEach(l => {
     /* D96C-3 — D88 finding E15(a), the other way round: this added a point per
        ROW, so a lift logged in two rows of one workout became two sessions on
        the trend line, the Strength list and capability's trend. One point per
@@ -32645,25 +32682,27 @@ function detectPlateau(exerciseName, measure){
      not at all when that unit was never recorded. */
   const unit = measure || liftComparableUnit(exerciseName);
   if(unit === MEASURE_UNKNOWN) return null;
-  let occurrences = [];
-  const focusTags = [];   // D185 — the focus each occurrence was trained under
-  sortedLog().slice().reverse().forEach(l => {
+  /* D190 — read newest first and only as far as the answer reaches: the last four such workouts, trained for the same
+     focus as the newest (D185: a new rep range is not a stall), are the whole window; nothing older is ever read. */
+  const last4 = [];
+  let focusTag = null;
+  for(const l of workoutsWithLift(key)){
     /* D123 (E44) - a programmed deload was prescribed to be easy, so it is not a plateau observation, exactly as
        D49's own history sets it aside (isDeloadWorkout). It is skipped here, before it can take a place, so the
        window below is the last four ORDINARY workouts and an older one fills the slot. The workout, its records,
        volume and score are untouched. */
-    if(isDeloadWorkout(l)) return;
-    if(unit && workoutLiftMeasure(l, key) !== unit) return;   // D173 (E111)
+    if(isDeloadWorkout(l)) continue;
+    if(unit && workoutLiftMeasure(l, key) !== unit) continue;   // D173 (E111)
     /* D96C-3 — one occurrence per WORKOUT, from every loaded row of the lift in it. D122 (E42) - its heaviest
        PERFORMED working set, read exactly as D49's own evidence reads it. D126 (E47) - and the most performed reps AT
        that load. D137 - the same sets, now read whole (workoutProgressionEvidence): the top set first, as before. */
     const ev = workoutProgressionEvidence(l, key);
-    if(ev){ occurrences.push(ev); focusTags.push(workoutFocusTag(l)); }
-  });
-  /* D185 — compared only with workouts trained for the same focus as the newest: a new rep range is not a stall */
-  occurrences = sameFocusTail(occurrences, focusTags);
-  if(occurrences.length < 4) return null;
-  const last4 = occurrences.slice(-4);
+    if(!ev) continue;
+    if(focusTag === null) focusTag = workoutFocusTag(l);
+    if(workoutFocusTag(l) !== focusTag) continue;
+    if(last4.unshift(ev) === 4) break;
+  }
+  if(last4.length < 4) return null;
   const first = last4[0];
   /* D126 (E47) - "stalled when none beats the first". D137 (E49) - "beats" is the comparison above: a heavier load or
      more reps at the same load, exactly as before, and only when the top set is the same, more recorded reserve at it
@@ -33292,6 +33331,8 @@ function getGreeting(){
 function computeWeekStreak(){
   let streak = 0;
   const now = new Date();
+  /* D190 — each workout's day read once, not once for every week walked back */
+  const days = [...new Set(workoutLog.map(l => l.date))].map(d => new Date(d + 'T00:00:00').getTime());
   const dayOffset = (now.getDay() + 6) % 7;
   for(let i = 0; i < 104; i++){
     const weekStart = new Date(now);
@@ -33300,10 +33341,8 @@ function computeWeekStreak(){
     const weekEnd = new Date(weekStart);
     weekEnd.setDate(weekStart.getDate() + 6);
     weekEnd.setHours(23,59,59,999);
-    const hasLog = workoutLog.some(l => {
-      const d = new Date(l.date + 'T00:00:00');
-      return d >= weekStart && d <= weekEnd;
-    });
+    const from = weekStart.getTime(), to = weekEnd.getTime();
+    const hasLog = days.some(d => d >= from && d <= to);
     if(hasLog){ streak++; continue; }
     if(i === 0) continue;    // this week is still running — not a broken week
     break;
@@ -39035,7 +39074,7 @@ function worthKnowingRecentLifts(){
 function plateauWindowOf(name){
   const key = String(name == null ? '' : name).trim().toLowerCase();
   const occurrences = [], focusTags = [];
-  sortedLog().slice().reverse().forEach(l => {
+  workoutsWithLift(key).slice().reverse().forEach(l => {
     if(isDeloadWorkout(l)) return;
     const ev = workoutProgressionEvidence(l, key);
     if(ev){ occurrences.push(ev); focusTags.push(workoutFocusTag(l)); }
@@ -40582,7 +40621,9 @@ function weekRirText(x){
   if(r === null) return null;
   return 'RIR ' + (Math.round(r * 2) / 2).toString().replace('.5', '½');
 }
-function weekDayDate(date){ const d = new Date(date + "T12:00:00"); return d.toLocaleDateString("en-US", { month: "short" }) + " " + d.getDate(); }
+/* D190 — the month's own name, not a formatter built for every label */
+const WEEK_DAY_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function weekDayDate(date){ const d = new Date(date + "T12:00:00"); return (WEEK_DAY_MONTHS[d.getMonth()] || d.toLocaleDateString("en-US", { month: "short" })) + " " + d.getDate(); }
 function weekRangeText(monday){
   const a = new Date(monday + 'T12:00:00'), b = new Date(civilAddDays(monday, 6) + 'T12:00:00');
   const m = d => d.toLocaleDateString('en-US', { month: 'short' });
@@ -45410,7 +45451,7 @@ function performanceRowLogged(ex){
    workout changed in place is regrouped, never answered stale. Set values are
    never copied: every engine reads the athlete's own set objects. */
 let _workoutGroups = typeof WeakMap === 'function' ? new WeakMap() : null;
-function invalidateWorkoutGroups(){ _workoutGroups = typeof WeakMap === 'function' ? new WeakMap() : null; }
+function invalidateWorkoutGroups(){ _workoutGroups = typeof WeakMap === 'function' ? new WeakMap() : null; _liftIndexes = null; }
 function workoutGroupsFresh(g, exs){
   if(g.exs !== exs || g.n !== exs.length) return false;
   for(let i = 0; i < exs.length; i++){
@@ -45451,6 +45492,37 @@ function workoutGroupsOf(entry){
   g = { exs, n: exs.length, seen, list, byKey, multi };
   if(cache) cache.set(entry, g);
   return g;
+}
+/* =========================================================
+   WHICH WORKOUTS LOGGED A LIFT  (Phase D190)
+   ---------------------------------------------------------
+   Every engine that asks about ONE lift used to walk the WHOLE log and ask each workout whether it held it. A lift is in
+   perhaps one workout in ten, and a screen asks about ninety lifts, several questions each: measured on 1,500 workouts,
+   finding the workouts cost far more than reading them. The log is now walked once per change and each lift keeps its own
+   list: the same workout objects, in the order of the log it was asked of (sortedLog(), newest first, or workoutLog as
+   stored), and no others. The rows are still read through workoutExerciseRows / workoutExercisePerformance, so what a
+   workout says about a lift is decided exactly where it was.
+   It belongs to the log it was read from: kept against that array, dropped by invalidateSortedLogCache with every other
+   answer read from history, and read again when the array holds a different number of workouts or another first or last
+   one. Nothing is stored. The lists are shared, so they are frozen: a reader that wants another order copies. */
+var _liftIndexes = null;   // var: invalidateWorkoutGroups may run before this line
+const NO_WORKOUTS = Object.freeze([]);
+function liftIndexOf(list){
+  const n = list.length;
+  let ix = null;
+  if(_liftIndexes) for(let i = 0; i < _liftIndexes.length; i++) if(_liftIndexes[i].list === list) ix = _liftIndexes[i];
+  if(ix && ix.n === n && ix.first === list[0] && ix.last === list[n - 1]) return ix;
+  const by = new Map();
+  for(let i = 0; i < n; i++){
+    workoutGroupsOf(list[i]).byKey.forEach((p, key) => { const ws = by.get(key); if(ws) ws.push(list[i]); else by.set(key, [list[i]]); });
+  }
+  by.forEach(ws => Object.freeze(ws));
+  ix = { list, n, first: list[0], last: list[n - 1], by, measures: new Map(), names: null, loadedNames: null };
+  _liftIndexes = (_liftIndexes || []).filter(x => x.list !== list).slice(-1).concat([ix]);   // the sorted log and the stored one
+  return ix;
+}
+function workoutsWithLift(key, list){
+  return liftIndexOf(list || sortedLog()).by.get(key) || NO_WORKOUTS;
 }
 /* Every lift in one workout, in the order each first appears. */
 function workoutExercisePerformances(entry){
@@ -45505,18 +45577,20 @@ function exerciseHistorySession(perf){
 }
 
 function getAllLoggedExerciseNames(){
+  const ix = liftIndexOf(workoutLog);   // D190 — listed once per change to the log; a caller gets its own copy
+  if(ix.names) return ix.names.slice();
   /* One pass over the log, costing what the old Set did: a count per RAW
      spelling. The key is then taken once per DISTINCT spelling (a few dozen)
      rather than once per row (thousands), and the log is never rescanned. */
   const rawRows = new Map();
   workoutLog.forEach(l => l.exercises.forEach(ex => rawRows.set(ex.name, (rawRows.get(ex.name) || 0) + 1)));
-  return oneNamePerLoggedExercise(rawRows);
+  return (ix.names = oneNamePerLoggedExercise(rawRows)).slice();
 }
 function getExerciseFullHistory(exerciseName){
   const key = exerciseName.trim().toLowerCase();
   const sessions = [];
   /* D96C-3 — one session per workout, from every row of the lift in it. */
-  sortedLog().forEach(l => {
+  workoutsWithLift(key).forEach(l => {
     const perf = workoutExercisePerformance(l, key);
     if(perf) sessions.push(exerciseHistorySession(perf));
   });
@@ -45866,8 +45940,8 @@ function deriveExercisePRMode(entries, exerciseName){
    prModeOf, so they cannot disagree — and Progress, which asks once per lift,
    never re-derives it. Cleared with the log's other derived caches; the identity
    and length check is a second guard, not the first. */
-let _prModesCache = null, _prRecordsCache = null, _prIndexCache = null;
-function invalidatePRCaches(){ _prModesCache = null; _prRecordsCache = null; _prIndexCache = null; }
+let _prModesCache = null, _prRecordsCache = null, _prIndexCache = null, _prEventsCache = null;
+function invalidatePRCaches(){ _prModesCache = null; _prRecordsCache = null; _prIndexCache = null; _prEventsCache = null; }
 function prModesByLift(){
   if(_prModesCache && _prModesCache.log === workoutLog && _prModesCache.n === workoutLog.length) return _prModesCache.modes;
   /* Keyed by what athletes type, so no prototype: a lift called "toString" is a lift. */
@@ -45901,7 +45975,7 @@ function computeExercisePREvents(exerciseName, opts){
      most one event per workout, exactly as a single row always did — a heavy set
      logged in a third row raises the one record, it does not add records. Which
      sets count, and what counts as a record, are untouched below. */
-  workoutLog.forEach(l => {
+  workoutsWithLift(key, workoutLog).forEach(l => {
     const perf = workoutExercisePerformance(l, key);
     if(perf) sessions.push({ date: l.date, id: l.id, sets: perf.sets, rows: perf.rows });   // D173 — rows, for the record rule
   });
@@ -46096,12 +46170,16 @@ function prCountScored(entry){
   });
   return n;
 }
+/* D190 — the record stream, drawn up once per change to the log and dropped with the other record caches
+   (invalidatePRCaches): a screen asks for it half a dozen times. A caller gets its own list of the shared events. */
 function computeAllPREvents(){
+  if(_prEventsCache && _prEventsCache.log === workoutLog && _prEventsCache.n === workoutLog.length) return _prEventsCache.events.slice();
   const names = getAllLoggedExerciseNames();
   let all = [];
   names.forEach(n => { all = all.concat(computeExercisePREvents(n)); });
   all.sort((a,b) => new Date(b.date) - new Date(a.date));
-  return all;
+  _prEventsCache = { log: workoutLog, n: workoutLog.length, events: all };
+  return all.slice();
 }
 
 function formatPREventHeadline(ev){
@@ -47516,7 +47594,7 @@ function computeXPTimeline(){
   const legacyAssistMode = (key, name) => {
     if(legacyAssistModes[key] === undefined){
       const perfs = [];
-      workoutLog.forEach(l => { const p = workoutExercisePerformance(l, key); if(p && !performanceAssistRule(p.rows)) perfs.push(p); });
+      workoutsWithLift(key, workoutLog).forEach(l => { const p = workoutExercisePerformance(l, key); if(p && !performanceAssistRule(p.rows)) perfs.push(p); });
       legacyAssistModes[key] = perfs.length ? deriveExercisePRMode(perfs, name) : PR_MODE.UNKNOWN;
     }
     return legacyAssistModes[key];
@@ -50701,7 +50779,7 @@ function normalizeExerciseName(name){
    becomes a stable `unmapped:` id derived from its own name — so two different
    unknown exercises stay distinct forever and are never merged by guesswork. */
 let _exIdCache = {};
-function invalidateExerciseIdCache(){ _exIdCache = {}; }
+function invalidateExerciseIdCache(){ _exIdCache = {}; if(_measureDefaults) _measureDefaults.clear(); }
 function resolveExerciseId(name){
   const key = normalizeExerciseName(name);
   if(!key) return null;
@@ -52110,11 +52188,11 @@ function allExerciseFactOf(name){
   let unit = lm;
   if(lm === MEASURE_UNKNOWN){
     unit = MEASURE_UNKNOWN;
-    const log = sortedLog();
+    const log = workoutsWithLift(key);
     for(let i = 0; i < log.length; i++){ const m = workoutLiftMeasure(log[i], key); if(m && m !== MEASURE_UNKNOWN){ unit = m; break; } }
   }
   let sessions = 0, bwBest = 0, top = 0, topCount = 0, anyLoad = 0;
-  sortedLog().forEach(l => {
+  workoutsWithLift(key).forEach(l => {
     const rows = workoutExerciseRows(l, key);
     if(!rows || !rows.length) return;
     sessions++;
@@ -53971,7 +54049,7 @@ function deriveExerciseDetail(name){
   /* D96C-3 — one performance per workout, every row of it, newest first, each
      carrying the workout it came from so a row opens that workout by its id. */
   const sessions = [];
-  if(key) sortedLog().forEach(l => {
+  if(key) workoutsWithLift(key).forEach(l => {
     const perf = workoutExercisePerformance(l, key);
     if(perf) sessions.push(Object.assign(exerciseHistorySession(perf), { entry: l }));
   });
@@ -58158,7 +58236,7 @@ function volumeLoggedSets(ex){
 function volumeLiftEvidence(name, beforeDate){
   const key = loggedExerciseKey(String(name || ''));
   const out = [];
-  for(const l of sortedLog()){
+  for(const l of workoutsWithLift(key)){
     if(!l || !(l.date < beforeDate) || isDeloadWorkout(l)) continue;
     let rows = null;
     try{ rows = workoutExerciseRows(l, key); }catch(e){ rows = null; }
@@ -58248,7 +58326,7 @@ function computeLiftStall(name, d, kind, reps){
   if(day(win[win.length - 1].date) - day(win[0].date) > FOCUS_STALL.spanDays || day(d) - day(win[win.length - 1].date) > FOCUS_STALL.recentDays) return null;
   const key = name.trim().toLowerCase();
   let tag = null;
-  for(const l of sortedLog()){
+  for(const l of workoutsWithLift(key)){
     if(!l || isDeloadWorkout(l)) continue;
     if(workoutProgressionEvidence(l, key)){ tag = workoutFocusTag(l); break; }
   }
@@ -64444,7 +64522,14 @@ function deriveBlockState(program, todayStr){
     Array.isArray(program.revisions) ? program.revisions.length : 0,
     (typeof programsStore !== 'undefined' && programsStore && programsStore.activeProgramId) || '',
     JSON.stringify(program.cycle || null), JSON.stringify(program.blocks || null)].join('|');
-  if(_blockStateCache && _blockStateCache.key === key) return _blockStateCache.value;
+  /* D190 — a screen asks about a dozen dates in turn, so each keeps its answer, not only the last one asked. Kept against
+     the sorted log itself, because its weeks are read from history and a history of the same length is not the same
+     history, and for the day it was worked out on: an open pause runs to today, whichever date is asked about. */
+  const asked = sortedLog(), wall = currentDayKey();
+  if(!_blockStateCache || _blockStateCache.log !== asked || _blockStateCache.day !== wall || _blockStateCache.by.size > 64)
+    _blockStateCache = { log: asked, day: wall, by: new Map() };
+  const kept = _blockStateCache.by;
+  if(kept.has(key)) return kept.get(key);
 
   const c = cycleOf(program);
   const cur = c.current;
@@ -64552,7 +64637,7 @@ function deriveBlockState(program, todayStr){
     moves, peakSupported: programSupportsPeak(program),
     history: c.history
   };
-  _blockStateCache = { key, value };
+  kept.set(key, value);
   return value;
 }
 

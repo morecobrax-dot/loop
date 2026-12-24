@@ -3697,6 +3697,39 @@ The check looked up a fixed September week on the machine's own clock, then read
 weeks, so once the real date was 12 weeks past that Monday, the lookup found nothing. The app was right. Proven by running
 the check alone on unmodified 10.112: it fails there too. Closed: the lookup is pinned, as the rest of the check is.
 
+## E157 — LOOP slowed with every workout logged · P2 · PROVEN · **CLOSED (D190, LOOP 10.114)**
+
+Readers of one lift walked the whole log, and one lift's trend was found by working out every lift's. Mastery asked that
+question once per lift, so its cost grew with lifts × lifts × workouts. A block's state kept one date at a time and Today
+asks about several. Closed: §237 has the changes and the measured times. Contract 316 E counts the work, so it cannot
+creep back unnoticed.
+
+## E158 — The shadow trainer can read a lift's rep range from before a change of plan · P4 · PROVEN · OPEN
+
+`getExerciseCapability` keeps `typicalRepRange` until the log changes or the day ends. A new focus, program, schedule,
+pause or deload does not drop it. Only `computeShadowRecommendation` reads that field, and only for the internal shadow
+log: nothing on screen, no weight and no record comes from it. 10.113 does the same. Left alone, because D190 changes no
+stored value.
+
+## E159 — A lift named "constructor" has no Mastery page · P4 · PROVEN · OPEN
+
+`getExerciseMasteryByName('constructor')` throws: the exercise-id cache is a plain object, so the name finds a built-in.
+10.113 does the same. No real lift has such a name.
+
+## E160 — A program week can miss a swap of workouts made with no redraw between · P4 · PROVEN · OPEN
+
+`_planFulfillCache` is kept by program and by the number of workouts. Take one workout out and put another in without
+drawing anything between, and the week still names the old one. No screen can do it: LOOP redraws after every delete, and
+the editor, a restore and another window's change all drop the cache. Found by Contract 316's change sequence; 10.113's own
+functions do the same.
+
+## E161 — A very long history reaches the browser's limit, and then no workout can be saved · P2 · PROVEN · OPEN
+
+The whole history is written as one value, and Edge refuses a value past about 5.2 million characters. A detailed athlete
+gets there near 2,200 workouts (about 2,400 characters each). LOOP then refuses the save, says so and loses nothing already
+stored, but nothing new can be kept. 10.113 does the same. Safari's limit was not measured. The committed copy in
+IndexedDB (D182) has far more room: letting it be the only full copy is the likely fix, and needs its own phase.
+
 ## Not findings — checked and clean
 
 Recorded so a later pass does not re-litigate them.
