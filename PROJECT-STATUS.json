@@ -3,11 +3,11 @@
   "appId": "loop",
   "version": "10.115",
   "phase": null,
-  "status": "release_ready",
+  "status": "stable",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.115 release (loop-v292): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
+  "nextAction": "LOOP 10.115 is live (loop-v292). Next: move programs, objectives and saved workouts to the same storage (E163), then check a long history on a physical iPhone.",
   "blocker": null,
-  "updatedAt": "2026-12-26T05:49:37Z"
+  "updatedAt": "2026-12-26T11:19:27Z"
 }
