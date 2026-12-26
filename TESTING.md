@@ -236,7 +236,10 @@ save, crashes mid-write, a full store, the open workout's one-window rule and mo
 Since D183, `qa/d183-persistence.js` forces every storage race boundary in real windows (an abort heard after another
 window committed, a crash between two writes, no IndexedDB, real 10.105 and 10.106 builds open beside the build) and checks that
 localStorage, the IndexedDB head, each window's memory, Log and XP agree. Contract 309 runs LOOP's own storage engine, today's
-and 10.106's, through the same boundaries in a deterministic model of one origin, inside the suite.
+and 10.106's, through the same boundaries in a deterministic model of one origin, inside the suite. Since D191 the history lives in
+IndexedDB alone (TRAINER-CONTRACT §238): Contract 309 holds 10.114's engine, Contract 317 runs today's beside it in the same
+model, and `qa/d191-history.js` moves real 10.114 histories, kills the browser in the middle and takes storage away.
+A rig that reads the history reads the head (`storeReadNow`), never `localStorage`.
 They are Chromium only: nothing there is evidence about WebKit or a physical iPhone. Don't run them beside a full verify.
 
 ---

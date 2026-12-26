@@ -319,7 +319,8 @@ SCEN.X9 = async (srv, size) => {
   try{
     await startWorkout(A);
     const before = await A.ev(`localStorage.getItem('loop_workoutLog')`), head0 = await A.ev(HEAD);
-    await A.ev(`(() => { const f = Storage.prototype.setItem; window.__realSet = f; Storage.prototype.setItem = function(k, v){ if(k === 'loop_workoutLog'){ const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } return f.call(this, k, v); }; return true; })()`);
+    /* D191: the history's store is the head, so that is what is full */
+    await A.ev(`(() => { const f = IDBObjectStore.prototype.put; window.__realPut = f; IDBObjectStore.prototype.put = function(v){ if(v && v.key === 'workoutLog') throw new DOMException('full', 'QuotaExceededError'); return f.apply(this, arguments); }; return true; })()`);
     A.dialogs = [];
     await A.ev(REVIEW); await sleep(400);
     const f1 = await A.tap('#logOverlay .ws-nav-fwd.is-finish'); if(!f1.ok) await A.ev(FINISH);
@@ -327,7 +328,7 @@ SCEN.X9 = async (srv, size) => {
     const after = await A.ev(`localStorage.getItem('loop_workoutLog')`), head1 = await A.ev(HEAD), summary = await A.ev(OPEN('summaryOverlay')), draft = await A.ev(`!!JSON.parse(localStorage.getItem('loop_activeWorkoutDraft') || 'null')`);
     T(`X9 ${size.join('x')} the store refuses (full): no summary, nothing stored (localStorage and the head as they were), the failure said, the workout kept`,
       after === before && JSON.stringify(head1) === JSON.stringify(head0) && !summary && draft && A.dialogs.some(d => /Couldn't save this workout/.test(d)), { summary, draft, d: A.dialogs, same: after === before });
-    await A.ev(`(() => { Storage.prototype.setItem = window.__realSet; return true; })()`);
+    await A.ev(`(() => { IDBObjectStore.prototype.put = window.__realPut; return true; })()`);
     await A.ev(`(async () => { await resumeActiveWorkout(); return true; })()`); await sleep(800);
     await A.ev(FINISH); await sleep(1200);
     const s = await A.ev(STORED);
@@ -344,7 +345,7 @@ SCEN.X10 = async (srv, size) => {
     await sleep(300);
     A.dialogs = [];
     const r = await A.ev(ADD(W(1800000000007, 0, 'Push', 185)));
-    const raw = await A.ev(`localStorage.getItem('loop_workoutLog')`);
+    const raw = await A.ev(`localStorage.getItem("loop_workoutLog")`);
     T(`X10 ${size.join('x')} the stored history cannot be read: A's write is refused (not reported as saved) and the unreadable text is left as it is`, r === false && raw === '{"broken":' && await A.ev(`_logRefusal`) === 'unreadable', { r, raw });
   } finally { await close(); }
 };

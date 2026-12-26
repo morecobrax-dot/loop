@@ -22690,3 +22690,87 @@ repeated work was enough.
 - Mutation sweep mut190. A lockstep fuzz of random changes on 10.113, 10.114 and an always-fresh copy.
 - Browser rig `qa/d190-performance.js`: five sizes and Reduce Motion, real presses, two windows, a restored backup, and
   every screen's words and boxes against 10.113.
+
+## §238 — THE HISTORY'S OWN HOME (D191 · LOOP 10.115 · loop-v292)
+
+**The workout and cardio history is kept in IndexedDB alone. localStorage no longer holds it.** What a save decides, the
+stored format, every backup and every answer built on the history are 10.114's.
+
+Before, each save wrote the whole history twice: to the head (IndexedDB, §229–§230) and to localStorage. A browser gives
+localStorage about 5.2 million characters for everything, so a detailed history stopped near 2,200 workouts (E161).
+
+### Where things are
+
+| What | Where | Read when |
+| --- | --- | --- |
+| The history (the truth) | IndexedDB `loop-commit` / `heads`, record format unchanged | always |
+| Marker `loop_<key>@commit` = `H<seq>.<token>.<hash>` | localStorage, about 30 characters | to know there is a history, and to tell other windows it changed |
+| Second copy | Cache Storage `loop-history-copy`, 1.2 s after each save and when LOOP leaves view | the head is gone, or cannot be reached at launch and the copy is of the last save |
+| Waiting records `loop_<key>@waiting` | localStorage, only the changed workouts | the head was lost while LOOP was open: put in at the next step, once |
+
+`H` is new. 10.107 to 10.114 read it as "this window's copy is behind", take the head, and lose nothing.
+
+### Moving
+
+1. Launch reads the history through the step, before anything is drawn. No head yet: it is made from localStorage.
+2. A head that has outlived a restart, a second copy written and read back, and a localStorage text the head already
+   holds: only then, inside the step, is the older copy let go.
+3. Cut short anywhere, the next launch goes on from there. There is no "moving" flag to get stuck.
+
+The older copy is let go only when the browser promises to keep LOOP's storage (`navigator.storage.persist()`), or when
+localStorage is half full. A browser that will not promise can clear IndexedDB and Cache Storage and leave localStorage.
+Firefox asks the athlete for that promise, so it is asked there only when LOOP is installed.
+
+### Rules for the next change
+
+- **Nothing in localStorage moves before the head is committed.** The marker follows the commit. (10.107 to 10.114 wrote it
+  first: E163.)
+- **The marker ends up naming the newest write,** whichever of two windows hears of its commit first; other windows learn of a
+  save only from it. One cut short before its marker is set right by the next launch.
+- **Not known is not empty.** A read answers `undefined` when the history cannot be reached. A launch waits and says so
+  (`historyGate`), an export or import stops, a save is refused with its reason.
+- **A save is reported only when it is kept:** committed to the head, or read back from the waiting records.
+- `peek('workoutLog')` no longer shows the history. Use `storeReadNow` or `storeHeldText`.
+- LOOP's own safety copies are whole histories: `storeSideSet`, never localStorage.
+
+### When something goes wrong
+
+| What | What LOOP does |
+| --- | --- |
+| IndexedDB refused at launch | asks again, then opens from the second copy if it is of the last save; otherwise says so and keeps asking |
+| IndexedDB never answers | the same, said within 4.5 s, before the launch mark lifts |
+| Connection lost while LOOP is open | opened again; if it will not open, the changed workouts wait in localStorage |
+| IndexedDB cleared | put back from the second copy, or the older copy; said when a save may be missing |
+| Cleared, and no copy | said; opening empty is the athlete's choice |
+| No room on the device | the save is refused and the reason said; what was stored stands |
+| localStorage full to the last character | LOOP opens with the history (10.114 opened as a new, empty app: E162) |
+
+### Recovery path
+
+The move is not destructive: the head's format did not change, so 10.114 opened again reads the whole history and can save.
+Two limits. Past the old ceiling 10.114 cannot save, and after one refused save it may show no history until 10.115 is
+back; nothing stored is lost. Records waiting in localStorage are invisible to it until then. So **fix forward**.
+
+### Measured (real Edge, this computer, 10.114 → 10.115)
+
+| Workouts | localStorage used (characters) | Open LOOP | Save |
+| --- | --- | --- | --- |
+| 300 | 499,447 → 6,868 | 168 → 219 ms | 13 → 9 ms |
+| 2,150 | near the limit → about 7,000 | 412 → 458 ms | 71 → 59 ms |
+| 3,000 (4 lifts each) | 3,679,386 → 7,439 | same answers | saves |
+| 4,000 | not possible → about 7,000 | 1,059 ms | 102 ms |
+
+A backup of 3,200 detailed workouts (5,272,027 characters) restores; 10.114 had no room for it.
+
+### Held by
+
+- Contract 317: 10.114 by reversal; today's engine beside 10.114's and 10.106's in a deterministic model of one browser
+  origin, cut short at every step, with 60 random runs of saves, crashes and lost connections; the launch, the words and
+  the settling in the app.
+- Mutation sweep mut191.
+- Browser rig `qa/d191-history.js`: real 10.114 histories of 0, 1, 300 and 3,000 workouts moved, rolled back and moved
+  again; the browser killed 19 times; three windows; the browser's own quota; the service worker's update; offline.
+
+**Simulated, not physical:** refused opens, lost connections and unanswered opens are made in the page. **WebKit (iOS
+Safari, the installed iPhone app) was not run:** no WebKit engine was on the computer. What is known of it is from WebKit's
+own posts and bug tracker (storage policy; "Connection to Indexed Database server lost", bug 273827).

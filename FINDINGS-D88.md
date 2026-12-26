@@ -3723,12 +3723,31 @@ drawing anything between, and the week still names the old one. No screen can do
 the editor, a restore and another window's change all drop the cache. Found by Contract 316's change sequence; 10.113's own
 functions do the same.
 
-## E161 — A very long history reaches the browser's limit, and then no workout can be saved · P2 · PROVEN · OPEN
+## E161 — A very long history reaches the browser's limit, and then no workout can be saved · P2 · PROVEN · **CLOSED (D191, LOOP 10.115)**
 
 The whole history is written as one value, and Edge refuses a value past about 5.2 million characters. A detailed athlete
 gets there near 2,200 workouts (about 2,400 characters each). LOOP then refuses the save, says so and loses nothing already
 stored, but nothing new can be kept. 10.113 does the same. Safari's limit was not measured. The committed copy in
-IndexedDB (D182) has far more room: letting it be the only full copy is the likely fix, and needs its own phase.
+IndexedDB (D182) has far more room: letting it be the only full copy is the likely fix, and needs its own phase. Closed: it is (§238).
+
+## E162 — A completely full localStorage opened LOOP as a new, empty app · P2 · PROVEN · **CLOSED (D191, LOOP 10.115)**
+
+LOOP tests localStorage by writing one small key. With no room left that write fails, LOOP took it for "no storage" and
+opened in memory: no workouts, and the welcome screen. The data was untouched, but anything logged then was lost at close.
+Closed: storage that already holds something is storage. §238; Contract 317 C13; rig part D.
+
+## E163 — A change taken in from outside is dropped if the write that takes it in aborts · P3 · PROVEN · CLOSED for the history, OPEN for the rest
+
+A window that cannot reach IndexedDB saves straight to localStorage, and the next step takes that text in. From 10.107 the
+step named its write in localStorage before committing it. If that commit then aborted, the next step read the text as a
+write that never happened and put the head back over it. It takes two faults in a row. Closed for the workout and cardio
+history (the marker follows the commit; Contract 317 U3). The programs, objectives and saved workouts still write in the
+old order: `storeCommitIdb`, the branch without `home`.
+
+## E164 — A finished workout could be offered again after LOOP was closed mid-save · P3 · PROVEN · **CLOSED (D191, LOOP 10.115)**
+
+Finish saves the workout, then lets its draft go. Closed between the two, LOOP offered the draft again, and finishing it
+again logged the session twice. Launch now drops a draft whose session is already in the history. Contract 317 C11.
 
 ## Not findings — checked and clean
 

@@ -4,11 +4,14 @@
  * Bump CACHE_VERSION below every time you replace index.html. That's what
  * forces phones to pick up the new code instead of serving the cached copy.
  *
- * This only ever caches application CODE. User data lives in localStorage and
- * is never touched by this file — clearing caches here cannot affect a single
- * logged set.
+ * This only ever caches application CODE. User data lives in IndexedDB and
+ * localStorage and is never touched by this file — clearing the app's caches
+ * here cannot affect a single logged set. The page keeps one cache of its own,
+ * HISTORY_COPY: a second copy of the workout history (D191). It is not a
+ * version of LOOP, so activate leaves it alone.
  */
-const CACHE_VERSION = 'loop-v291';
+const CACHE_VERSION = 'loop-v292';
+const HISTORY_COPY = 'loop-history-copy';
 const ASSETS = [
   './',
   './index.html',
@@ -51,6 +54,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
+      .then(all => all.filter(k => k !== HISTORY_COPY))
       .then(keys => Promise.all(
         keys.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k))
       ))

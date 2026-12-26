@@ -83,8 +83,8 @@ async function run(srv, size){
     await sleep(500);
     const review = await pg.ev(text('focusBody')), acts = await pg.ev(text('focusActions'));
     await shot(pg, `focus-switch-review-${size[0]}`);
-    T(`D4 ${tag} a press on Strength reviews it: what changes (main lift 3–6, other compounds 6–8, isolation 8–12; sets and effort as written), the weights, how long`,
-      pick.ok && /Switch to Strength/.test(review) && /main lift 3–6 · other compounds 6–8 · isolation 8–12 reps/.test(review) && /Sets and effort stay/.test(review) && /LOOP recommends 3–6 weeks/.test(review) && /Switch to Strength/.test(acts),
+    T(`D4 ${tag} a press on Strength reviews it: what changes (main lift 3–6, other compounds 6–8, isolation 8–12; sets from the plan, changed only as D186 says), the weights, how long`,
+      pick.ok && /Switch to Strength/.test(review) && /main lift 3–6 · other compounds 6–8 · isolation 8–12 reps/.test(review) && /Sets start as your plan writes them and change only/.test(review) && /LOOP recommends 3–6 weeks/.test(review) && /Switch to Strength/.test(acts),
       { review: review.slice(0, 500), acts });
     const go = await pg.tap(`(() => [...document.querySelectorAll('#focusActions button')].find(b => /Switch to Strength/.test(b.textContent)))()`);
     await sleep(900);

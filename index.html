@@ -758,6 +758,15 @@ body:has(#appUpdate:not([hidden])){ padding-bottom: calc(136px + env(safe-area-i
 }
 .storage-warn{ background: var(--warning-soft); border: 1px solid var(--warning); color: var(--text); }
 .storage-ok{ background: var(--success-soft); border: 1px solid var(--success); color: var(--text-dim); }
+/* D191 — the history cannot be read yet: said over the launch mark and the app, which waits */
+#historyGate{
+  position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; overflow-y: auto;
+  padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); background: var(--bg);
+}
+.hg-card{ width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px; margin: auto; }
+.hg-card h2{ margin: 0; font-size: 22px; line-height: 1.25; color: var(--text); }
+.hg-card p{ margin: 0 0 6px; font-size: 15px; line-height: 1.5; color: var(--text-dim); }
+.hg-card button{ width: 100%; }
 
 /* ---- Active workout resume banner ---- */
 #resumeBanner:empty{ display: none; }
@@ -18315,7 +18324,12 @@ const LOOPStore = (function(){
       window.localStorage.setItem(probe, '1');
       window.localStorage.removeItem(probe);
       return 'local';
-    }catch(e){ return 'memory'; }
+    }catch(e){
+      /* D191 (E162) — a localStorage with no room left refuses the probe too. It is still where the athlete's data is:
+         taking it for no storage at all opened LOOP as a new, empty app over a full history. */
+      try{ if(window.localStorage && window.localStorage.length > 0) return 'local'; }catch(e2){}
+      return 'memory';
+    }
   }
   backend = detect();
 
@@ -18339,7 +18353,11 @@ const LOOPStore = (function(){
        known without waiting (the artifact store): the caller then assumes nothing changed, as before. */
     peek(key){
       try{
-        if(backend === 'local'){ const v = window.localStorage.getItem(PREFIX + key); return v === null ? null : v; }
+        if(backend === 'local'){
+          const v = window.localStorage.getItem(PREFIX + key);
+          if(v === null && storeHomeKey(key) && storeMoved(null, window.localStorage.getItem(PREFIX + key + STORE_COMMIT.mark))) return undefined;   // D191 — not here, not nothing
+          return v === null ? null : v;
+        }
         if(backend === 'memory') return mem[key] === undefined ? null : mem[key];
       }catch(e){}
       return undefined;
@@ -18424,9 +18442,32 @@ const LOOPStore = (function(){
    WITHOUT INDEXEDDB (D183, E142). Where IndexedDB cannot be opened, no step across windows exists: a write is made only
    while this is the one LOOP window open (every LOOP window holds a Web Lock that says so), and is refused, with the
    reason said, while another is open. A browser with neither says once that LOOP should be used in one window.
+
+   THE HISTORY LIVES IN THE HEAD ALONE (D191). localStorage holds about 5.2 million characters for the whole app, and a
+   save had to put the whole history there: near 2,200 workouts every save was refused (E161), and a store full to the
+   last character opened LOOP as a new, empty app (E162). The workouts and the cardio log (storeHomeKey) are now written
+   to the head only. What localStorage keeps for them is the marker, `H<seq>.<token>.<hash>`: a capital letter, and the
+   fingerprint of whatever older copy is still beside it. Read by 10.107 to 10.114 that is a copy behind the head, so an
+   older window, or an older LOOP served again, takes the head as stored; the head's own record is unchanged.
+   The older copy leaves localStorage by itself (storeReleaseOld), in the step, and only once the head has outlived the
+   run that wrote it, has been read again apart from the step, and a second copy of it is kept outside IndexedDB
+   (storeCopyPut) and read back. Nothing records how far that got: each launch looks at what is there, so a launch cut
+   short anywhere simply does it again.
+   NOT REACHED IS NOT EMPTY. When IndexedDB does not answer, a history that has moved is unknown, never nothing: launch
+   waits and says so (historyGate), a read says undefined, an export or import stops. A window that had read the history
+   and then lost IndexedDB (an iPhone does this to an app left in the background, and before WebKit's fix of 2026 it could
+   not be opened again without a reload) keeps the records it changed in localStorage (storeCommitAway), read back before
+   the save is reported, and the next step that reaches the head folds them in, once.
    ========================================================= */
 const STORE_COMMIT = { db: null, opening: null, unavailable: false, mark: '@commit', name: 'loop-commit', heads: 'heads',
-  presence: null, saidDegraded: false };
+  presence: null, saidDegraded: false,
+  failed: false,          // D191 — the last open was refused (it is tried again: a refusal can be a moment's)
+  waiting: '@waiting',    // D191 — records saved while the head could not be reached (storeCommitAway)
+  seen: new Map(),        // D191 — each moved store as this window last knew it to be stored
+  outlived: new Set(),    // D191 — the moved stores whose head was already there when this window first looked
+  copies: 'loop-history-copy' };
+/* D191 — the stores kept in the head alone: the workouts and the cardio log, the two that grow for as long as LOOP is used */
+function storeHomeKey(key){ return key === 'workoutLog' || key === 'cardioLog'; }
 /* what is stored cannot be read without waiting (the artifact store): a writer then assumes nothing changed, as before */
 const STORE_UNKNOWN = { unknown: true };
 /* the removed records a head remembers (so an older window's stale copy cannot bring them back) */
@@ -18439,7 +18480,7 @@ function storeCommitDb(){
     let rq = null, done = false;
     const finish = db => { if(!done){ done = true; STORE_COMMIT.opening = null; resolve(db); } };
     try{ rq = (typeof indexedDB !== 'undefined' && indexedDB) ? indexedDB.open(STORE_COMMIT.name, 1) : null; }catch(e){ rq = null; }
-    if(!rq){ STORE_COMMIT.unavailable = true; finish(null); return; }
+    if(!rq){ STORE_COMMIT.unavailable = true; finish(null); return; }   // no IndexedDB in this browser at all
     /* an open the browser never answers (WebKit has had such a fault) costs this write its wait, not the session; the
        write is then made as a browser without IndexedDB makes it (storeCommitDegraded) */
     const slow = setTimeout(() => finish(null), 4000);
@@ -18449,10 +18490,11 @@ function storeCommitDb(){
       const db = rq.result;
       db.onversionchange = () => { try{ db.close(); }catch(e){} if(STORE_COMMIT.db === db) STORE_COMMIT.db = null; };
       db.onclose = () => { if(STORE_COMMIT.db === db) STORE_COMMIT.db = null; };
-      STORE_COMMIT.db = db; STORE_COMMIT.unavailable = false;
+      STORE_COMMIT.db = db; STORE_COMMIT.unavailable = false; STORE_COMMIT.failed = false;
       finish(db);
     };
-    rq.onerror = () => { clearTimeout(slow); STORE_COMMIT.unavailable = true; finish(null); };
+    /* D191 — refused now is not refused for good: the next write asks again */
+    rq.onerror = () => { clearTimeout(slow); STORE_COMMIT.failed = true; finish(null); };
   });
   return STORE_COMMIT.opening;
 }
@@ -18473,11 +18515,22 @@ function storeHash(text){
    which reads the marker as a number, from ever taking one for newer than its head), or 10.106's bare count. */
 function storeParseMark(s){
   if(s === null || s === undefined || s === '') return null;
-  const str = String(s), p = (str.charAt(0) === 'h' ? str.slice(1) : str).split('.');
-  const seq = parseInt(p[0], 10);
-  return { seq: isNaN(seq) ? -1 : seq, token: p[1] || '', hash: p.length > 2 ? p[2] : null };
+  const str = String(s), c = str.charAt(0), p = (c === 'h' || c === 'H' ? str.slice(1) : str).split('.');
+  const seq = parseInt(p[0], 10), n = isNaN(seq) ? -1 : seq;
+  /* D191 — `H`: the head alone holds the store, and the hash names the older copy still here ('n': none). It never names
+     the head (seq -1), as an older LOOP reads it; `at` is the write it was made with */
+  if(c === 'H') return { seq: -1, token: '', hash: p.length > 2 ? p[2] : null, home: true, at: n };
+  return { seq: n, token: p[1] || '', hash: p.length > 2 ? p[2] : null };
 }
-function storeMarkSeq(s){ const m = storeParseMark(s); return m && m.seq > 0 ? m.seq : 0; }
+function storeMarkSeq(s){ const m = storeParseMark(s); return m ? Math.max(m.seq, m.at || 0, 0) : 0; }
+/* D191 — the marker of a store kept in the head alone; `left` is the older copy still in localStorage, if any */
+function storeHomeMark(seq, token, left){ return 'H' + seq + '.' + (token || '') + '.' + storeHash(left); }
+/* D191 — is this store's history somewhere localStorage cannot show? Its marker says it moved to the head, or names a
+   text that is not here. (Without a marker, or with one whose text is here, localStorage is a whole copy, as before.) */
+function storeMoved(lsText, lsMark){
+  const m = storeParseMark(lsMark);
+  return !!m && (m.home === true || (lsText === null && m.hash !== null && m.hash !== 'n'));
+}
 function storeMarkOf(seq, token, text){ return 'h' + seq + '.' + (token || '') + '.' + storeHash(text); }
 function storeHeadText(rec){ return rec ? (rec.text === undefined ? null : rec.text) : null; }
 function storeHeadMark(rec){ return rec ? storeMarkOf(typeof rec.seq === 'number' ? rec.seq : 0, rec.token, storeHeadText(rec)) : null; }
@@ -18492,6 +18545,8 @@ const STORE_RECENT_KEEP = 8;
 function storeResolve(key, rec, lsText, lsMark){
   if(!rec) return { stored: lsText, from: 'ls', action: lsText === null ? 'none' : 'commit' };
   const head = storeHeadText(rec), seq = typeof rec.seq === 'number' ? rec.seq : 0;
+  /* D191 — a store kept in the head alone: no copy here says nothing about it */
+  if(lsText === null && storeHomeKey(key)) return { stored: head, from: 'head', action: 'none' };
   const m = storeParseMark(lsMark);
   const namesHead = !!m && m.seq === seq && m.token === (rec.token || '');
   if(lsText === head) return { stored: head, from: 'head', action: namesHead ? 'none' : 'behind' };
@@ -18634,9 +18689,13 @@ async function storeCommit(key, decide, opts){
     let db = await storeCommitDb();
     for(let attempt = 0; db && attempt < 2; attempt++){
       const r = await storeCommitIdb(db, key, decide, o);
+      /* D191 — the head is gone while this window holds the history it had: the history is put back, with this write */
+      if(r && r.reason === 'lost' && STORE_COMMIT.seen.has(key)) return (await storeCommitIdb(db, key, decide, Object.assign({}, o, { again: STORE_COMMIT.seen.get(key) }))) || { ok:false, error:'commit' };
       if(r) return r;
-      STORE_COMMIT.db = null; db = await storeCommitDb();   // the connection had closed: open it again, once
+      if(STORE_COMMIT.db === db) STORE_COMMIT.db = null;
+      db = await storeCommitDb();   // the connection had closed: open it again, once
     }
+    if(storeHomeKey(key)) return storeCommitAway(key, decide);
     if(db) return { ok:false, error:'commit' };
     return storeCommitDegraded(key, decide);
   }
@@ -18648,6 +18707,7 @@ async function storeCommit(key, decide, opts){
 async function storeCommitPlain(key, decide){
   let stored = STORE_UNKNOWN;
   try{ const v = typeof LOOPStore.peek === 'function' ? LOOPStore.peek(key) : undefined; if(v !== undefined) stored = v; }catch(e){}
+  if(stored === STORE_UNKNOWN && storeHomeKey(key) && LOOPStore.backend() === 'local') return { ok:false, refused:true, reason:'unreachable' };   // D191 — not known is not empty
   let d;
   try{ d = decide(stored); }catch(e){ return { ok:false, error:'decide' }; }
   if(!d || d.refuse) return { ok:false, refused:true, reason: d ? d.refuse : 'refused', decided: d, stored };
@@ -18687,6 +18747,76 @@ async function storeCommitDegraded(key, decide){
     });
   }catch(e){ return { ok:false, error:'commit' }; }
 }
+/* D191 — SAVED WHILE THE HEAD CANNOT BE REACHED. The records this window has changed since it last reached the head are
+   kept in localStorage, small and whole: { token, was: { id: record | null }, now: { id: record | null } }. A save is
+   reported only once they read back as written. Only one window can do this at a time (as E142); a window that never
+   read the history cannot, for it does not know what it would be changing. */
+function storeWaiting(key){
+  try{
+    const v = JSON.parse(window.localStorage.getItem('loop_' + key + STORE_COMMIT.waiting));
+    return v && typeof v === 'object' && typeof v.token === 'string' && v.now && typeof v.now === 'object' && v.was && typeof v.was === 'object' ? v : null;
+  }catch(e){ return null; }
+}
+/* What changed between two texts of a list store, by id; null when it cannot be said by id alone. */
+function storeChanges(fromText, toText){
+  const a = idListParse(fromText), b = idListParse(toText);
+  if(a === null || b === null) return null;
+  const A = new Map(), B = new Map(), was = {}, now = {};
+  a.forEach(x => { const k = idListKey(x); if(k !== null && !A.has(k)) A.set(k, x); });
+  b.forEach(x => { const k = idListKey(x); if(k !== null && !B.has(k)) B.set(k, x); });
+  let net = 0;
+  B.forEach((x, k) => {
+    if(!A.has(k)){ was[k] = null; now[k] = x; net++; }
+    else if(JSON.stringify(A.get(k)) !== JSON.stringify(x)){ was[k] = A.get(k); now[k] = x; }
+  });
+  A.forEach((x, k) => { if(!B.has(k)){ was[k] = x; now[k] = null; net--; } });
+  return b.length - a.length === net ? { was, now } : null;
+}
+/* The waiting records put into what is stored: a saved record stands, a removed one goes unless it was changed since.
+   Putting them in twice changes nothing. Null when what is stored cannot be read. */
+function storeFoldWaiting(text, w){
+  const list = idListParse(text);
+  if(list === null) return null;
+  const J = x => JSON.stringify(x), left = new Set(Object.keys(w.now)), out = [];
+  list.forEach(x => {
+    const k = idListKey(x);
+    if(k === null || !left.has(k)){ out.push(x); return; }
+    left.delete(k);
+    if(w.now[k] !== null) out.push(w.now[k]);
+    else if(w.was[k] !== null && J(x) !== J(w.was[k])) out.push(x);   // was and now nothing: saved here, landed after all, then deleted here
+  });
+  left.forEach(k => { if(w.now[k] !== null) out.push(w.now[k]); });
+  return JSON.stringify(out);
+}
+async function storeCommitAway(key, decide){
+  const LS = window.localStorage, K = 'loop_' + key;
+  let moved = true;
+  try{ moved = storeMoved(LS.getItem(K), LS.getItem(K + STORE_COMMIT.mark)); }catch(e){}
+  if(!moved) return storeCommitDegraded(key, decide);   // localStorage still holds all of it
+  if(!STORE_COMMIT.seen.has(key)) return { ok:false, refused:true, reason:'unreachable' };
+  const write = () => {
+    const stored = STORE_COMMIT.seen.get(key);
+    let d;
+    try{ d = decide(stored); }catch(e){ return { ok:false, error:'decide' }; }
+    if(!d || d.refuse) return { ok:false, refused:true, reason: d ? d.refuse : 'refused', decided: d, stored };
+    const next = d.text === undefined ? stored : d.text;
+    if(next === stored) return { ok:true, text: stored, stored, decided: d, unchanged:true };
+    const ch = typeof next === 'string' ? storeChanges(stored, next) : null;
+    if(!ch) return { ok:false, refused:true, reason:'unreachable' };
+    const w = storeWaiting(key) || { was: {}, now: {} };
+    Object.keys(ch.now).forEach(k => { if(!Object.prototype.hasOwnProperty.call(w.was, k)) w.was[k] = ch.was[k]; w.now[k] = ch.now[k]; });
+    const text = JSON.stringify({ token: storeToken(), was: w.was, now: w.now }), KW = K + STORE_COMMIT.waiting;
+    try{ LS.setItem(KW, text); }catch(e){ return { ok:false, error:'write', stored }; }
+    if(LS.getItem(KW) !== text) return { ok:false, error:'write', stored };
+    STORE_COMMIT.seen.set(key, next);
+    return { ok:true, text: next, stored, decided: d, waiting:true };
+  };
+  const locks = storeLocks();
+  if(!locks) return write();
+  try{
+    return await locks.request('loop-store-degraded', { mode: 'exclusive' }, async () => (await storeOtherWindowsOpen(locks)) ? { ok:false, refused:true, reason:'windows' } : write());
+  }catch(e){ return { ok:false, error:'commit' }; }
+}
 function storeCommitIdb(db, key, decide, opts){
   return new Promise(resolve => {
     let tx;
@@ -18694,17 +18824,37 @@ function storeCommitIdb(db, key, decide, opts){
     catch(e){ resolve(null); return; }
     const LS = window.localStorage, K = 'loop_' + key, KS = K + STORE_COMMIT.mark;
     let out = { ok:false, error:'commit' }, wrote = false;
+    /* D191 — a store kept in the head alone. `now`: what the head holds once this commits. A step that never settles (its
+       connection died) is given up after a while and made again: every change is by id, so one that did land is not made twice */
+    const home = storeHomeKey(key);
+    let now, ownAbort = false, settled = false, folded = null, settleMark = null;
+    const settle = v => { if(settled) return; settled = true; clearTimeout(dead); resolve(v); };
+    const dead = home ? setTimeout(() => { if(settled) return; try{ tx.abort(); }catch(e){} try{ db.close(); }catch(e){} settle(null); }, 10000) : null;
     const heads = tx.objectStore(STORE_COMMIT.heads);
     const rq = heads.get(key);
     rq.onsuccess = () => {
       try{
         const rec = rq.result || null;
-        const st = storeResolve(key, rec, LS.getItem(K), LS.getItem(KS));
+        const lsText = LS.getItem(K), lsMark = LS.getItem(KS);
+        /* D191 — the marker says the head held this store and there is no head: that is a loss, never an empty history */
+        const lost = home && !rec && storeMoved(lsText, lsMark);
+        if(lost && opts.again === undefined){ out = { ok:false, refused:true, reason:'lost' }; return; }
+        const st = lost ? { stored: opts.again, from: 'ls', action: 'commit' } : storeResolve(key, rec, lsText, lsMark);
+        if(home && rec && opts.launch) STORE_COMMIT.outlived.add(key);
         const headText = storeHeadText(rec);
+        now = headText;
         const kind = storeKindOf(key);
+        /* D191 — records saved while the head could not be reached go in first, once (`recent`, which 10.106 to 10.114 keep
+           too, names the ones that are in) */
+        const w = home ? storeWaiting(key) : null;
+        if(w){
+          const inAlready = !!rec && (rec.recent || []).indexOf('w:' + w.token) !== -1, t = inAlready || st.from === 'unreadable' ? null : storeFoldWaiting(st.stored, w);
+          if(inAlready) folded = w.token;
+          else if(t !== null){ folded = w.token; st.stored = t; st.action = 'commit'; if(st.from === 'head') st.from = 'waiting'; }
+        }
         /* the head copied into localStorage: text first, then the marker naming the head (a copy cut short between the
            two holds the head's text, which reads as in step) */
-        const mirror = () => { try{ if(headText === null) LS.removeItem(K); else LS.setItem(K, headText); LS.setItem(KS, storeHeadMark(rec)); }catch(e){} };
+        const mirror = () => { if(home) return; try{ if(headText === null) LS.removeItem(K); else LS.setItem(K, headText); LS.setItem(KS, storeHeadMark(rec)); }catch(e){} };
         const mirrorDue = st.action === 'mirror' || (opts.mirror && st.action === 'behind');
         /* `text` as the head's next write: the marker naming it first, then the text (a full store throws at either, and
            nothing is committed; cut short between the two, localStorage holds a marker whose text is not there, which
@@ -18713,14 +18863,31 @@ function storeCommitIdb(db, key, decide, opts){
           const seq = Math.max(rec && typeof rec.seq === 'number' ? rec.seq : 0, storeMarkSeq(LS.getItem(KS))) + 1, token = storeToken();
           let meta;
           if(kind){
-            const outside = st.from === 'head' ? (rec && rec.meta) : storeMetaNext(kind, headText, rec && rec.meta, st.stored, seq, st.from === 'foreign' ? 'f' : null);
+            const outside = st.from === 'head' ? (rec && rec.meta) : storeMetaNext(kind, headText, rec && rec.meta, st.stored, seq, st.from === 'foreign' ? 'f' : st.from === 'waiting' ? seq : null);
             meta = taken ? outside : storeMetaNext(kind, st.stored, outside, text, seq, seq);
           }
           const recent = rec ? [storeHash(headText)].concat(rec.recent || []).filter((x, i, a) => a.indexOf(x) === i).slice(0, STORE_RECENT_KEEP) : [];
-          wrote = true;
-          LS.setItem(KS, storeMarkOf(seq, token, text));
-          if(text === null) LS.removeItem(K); else LS.setItem(K, text);
-          heads.put(Object.assign({ key, seq, token, text, recent }, meta ? { meta } : {}));
+          if(home){
+            /* D191 — localStorage is not touched until the head is committed (settleMark): cut short or refused before that,
+               everything here is as it was, and what was written outside the step is still there to be taken in. The marker
+               is the one word on a store with nothing else here, so there must be room for it. */
+            const mk = text === null || text === lsText ? storeMarkOf(seq, token, text) : storeHomeMark(seq, token, lsText);   // all of it still here (the first head made from it): the marker says so
+            if(lsText === null && lsMark === null){ LS.setItem(KS, mk); LS.removeItem(KS); }
+            settleMark = () => {
+              try{
+                if(text === null && LS.getItem(K) === lsText) LS.removeItem(K);
+                if(storeMarkSeq(LS.getItem(KS)) >= seq) return;   // a later write has said more since; an earlier one's word never stands for this one
+                try{ LS.setItem(KS, mk); }catch(e){ LS.removeItem(KS); LS.setItem(KS, mk); }   // never longer than the one it replaces, nearly
+              }catch(e){}
+            };
+            now = text;
+          } else {
+            wrote = true;
+            LS.setItem(KS, storeMarkOf(seq, token, text));
+            if(text === null) LS.removeItem(K); else LS.setItem(K, text);
+          }
+          if(home && folded) recent.unshift('w:' + folded);
+          heads.put(Object.assign({ key, seq, token, text, recent: home ? recent.slice(0, STORE_RECENT_KEEP) : recent }, meta ? { meta } : {}));
           return seq;
         };
         const d = st.from === 'unreadable' && !opts.recover ? { refuse: 'unreadable' } : decide(st.stored);
@@ -18735,17 +18902,29 @@ function storeCommitIdb(db, key, decide, opts){
         const next = d.text === undefined ? st.stored : d.text;
         if(rec && st.from === 'head' && next === headText){
           if(mirrorDue) mirror();
+          /* D191 — cut short between a commit and its marker: the marker is set right (what is here is the head's, or behind it) */
+          if(home && storeMarkSeq(lsMark) < rec.seq) settleMark = () => { try{ if(storeMarkSeq(LS.getItem(KS)) < rec.seq) LS.setItem(KS, storeHomeMark(rec.seq, rec.token, lsText)); }catch(e){} };
           out = { ok:true, text: next, stored: st.stored, decided: d, unchanged:true };
           return;
         }
         if(!rec && next === null && st.stored === null){ out = { ok:true, text: null, stored: null, decided: d, unchanged:true }; return; }
         const seq = commit(next, false);
         out = { ok:true, text: next, stored: st.stored, decided: d, seq, from: st.from };
-      }catch(e){ out = { ok:false, error:'write' }; try{ tx.abort(); }catch(err){} }
+      }catch(e){ out = { ok:false, error:'write' }; ownAbort = true; try{ tx.abort(); }catch(err){} }
     };
-    tx.oncomplete = () => resolve(out);
+    tx.oncomplete = () => {
+      if(home && !settled && (out.ok || out.refused) && out.reason !== 'lost' && out.reason !== 'unreadable'){
+        STORE_COMMIT.seen.set(key, now);
+        if(settleMark) settleMark();
+        if(folded){ try{ const w = storeWaiting(key); if(w && w.token === folded) LS.removeItem(K + STORE_COMMIT.waiting); }catch(e){} }
+        if(out.seq !== undefined) storeCopySoon(key);
+      }
+      settle(out);
+    };
     tx.onabort = () => {
-      resolve(out.ok ? { ok:false, error:'commit' } : out);
+      /* D191 — neither this step's own refusal nor a full device: the connection went. Made again (storeCommit) */
+      if(home && !ownAbort){ const full = !!(tx.error && tx.error.name === 'QuotaExceededError'); settle(full ? { ok:false, error:'full' } : null); return; }
+      settle(out.ok ? { ok:false, error:'commit' } : out);
       /* never written back blind: the step runs again and copies the head (what did commit) into localStorage */
       if(wrote && !opts.repair) setTimeout(() => { storeCommit(key, s => ({ text: s }), { repair: true, mirror: true }).catch(() => {}); }, 0);
     };
@@ -18760,14 +18939,18 @@ async function clearStoreCommits(keys){
   const LS = window.localStorage;
   const db = await storeCommitDb();
   if(!db){
-    if(!STORE_COMMIT.unavailable) return false;   // IndexedDB did not answer: its heads may still hold the old data
+    /* IndexedDB did not answer: its heads may still hold the old data. D191 — refused is not absent either, once any store
+       here has a marker (a head was written) */
+    const headed = list.some(k => { try{ return LS.getItem('loop_' + k + STORE_COMMIT.mark) !== null; }catch(e){ return true; } });
+    if(!STORE_COMMIT.unavailable && !(STORE_COMMIT.failed && !headed)) return false;
+    if(list.some(k => { try{ return storeHomeKey(k) && storeMoved(LS.getItem('loop_' + k), LS.getItem('loop_' + k + STORE_COMMIT.mark)); }catch(e){ return true; } })) return false;
     list.forEach(k => { try{ LS.removeItem('loop_' + k + STORE_COMMIT.mark); }catch(e){} });
     return true;
   }
   return new Promise(done => {
     try{
       const tx = db.transaction(STORE_COMMIT.heads, 'readwrite', { durability: 'strict' });
-      const os = tx.objectStore(STORE_COMMIT.heads);
+      const os = tx.objectStore(STORE_COMMIT.heads), after = [];
       const rq = os.getAll();
       rq.onsuccess = () => {
         try{
@@ -18781,15 +18964,203 @@ async function clearStoreCommits(keys){
             const held = rec ? storeHeadText(rec) : LS.getItem(K);
             const meta = kind ? storeMetaNext(kind, held, rec && rec.meta, null, seq, seq) : undefined;
             const recent = rec ? [storeHash(held)].concat(rec.recent || []).slice(0, STORE_RECENT_KEEP) : [];
-            LS.setItem(KS, storeMarkOf(seq, token, null)); LS.removeItem(K);
+            const clear = () => { LS.setItem(KS, storeMarkOf(seq, token, null)); LS.removeItem(K); };
+            if(storeHomeKey(k)){   // D191 — not until the reset is committed; what was waiting is known from then on, and never folded in
+              const w = storeWaiting(k), l = LS.getItem(K);
+              recent.unshift(...[w && 'w:' + w.token, l !== null && storeHash(l)].filter(Boolean));
+              after.push(() => { clear(); LS.removeItem(K + STORE_COMMIT.waiting); });
+            } else clear();
             os.put(Object.assign({ key: k, seq, token, text: null, recent }, meta ? { meta } : {}));
           });
         }catch(e){ try{ tx.abort(); }catch(err){} }
       };
-      tx.oncomplete = () => done(true);
+      tx.oncomplete = () => { after.forEach(f => { try{ f(); }catch(e){} }); STORE_COMMIT.seen.clear(); storeCopyClear().then(() => done(true)); };   // D191 — and the second copy
       tx.onabort = () => done(false);
     }catch(e){ done(false); }
   });
+}
+/* =========================================================
+   THE HISTORY'S SECOND COPY, AND LEAVING localStorage  (Phase D191)
+   ---------------------------------------------------------
+   One copy in one place is one fault from gone, and a browser can lose its IndexedDB and keep everything else. The head's
+   text is copied to the browser's Cache Storage after each save, a moment later and never in its way: another store, not
+   a second truth. It is read when the head is gone and the marker says there was one, and when the head cannot be reached
+   at launch and the copy is of the last write. It is checked against its own fingerprint, and says which write it was
+   taken from, so LOOP can say when a later save is missing.
+   ========================================================= */
+function storeCopyUrl(key){ return './loop-history-copy/' + key; }
+/* The head read on its own, outside the step. undefined when it cannot be. */
+function storeHeadNow(db, key){
+  return new Promise(resolve => {
+    try{
+      const tx = db.transaction(STORE_COMMIT.heads, 'readonly'), rq = tx.objectStore(STORE_COMMIT.heads).get(key);
+      const slow = setTimeout(() => resolve(undefined), 10000);
+      rq.onsuccess = () => { clearTimeout(slow); resolve(rq.result || null); };
+      tx.onabort = () => { clearTimeout(slow); resolve(undefined); };
+    }catch(e){ resolve(undefined); }
+  });
+}
+/* Copies the head as it is now. Resolves the write it copied ({ seq, token, text }) once the copy is there, read back when
+   `check` asks; null when there is none to rely on. */
+async function storeCopyPut(key, check){
+  try{
+    if(typeof caches === 'undefined' || !caches || typeof caches.open !== 'function') return null;
+    const db = await storeCommitDb();
+    if(!db) return null;
+    const cache = await caches.open(STORE_COMMIT.copies);
+    for(let i = 0; i < 4; i++){
+      const rec = await storeHeadNow(db, key);
+      if(rec === undefined) return null;
+      const text = storeHeadText(rec);
+      if(text === null){ await cache.delete(storeCopyUrl(key)); if(storeHeadText(await storeHeadNow(db, key)) === null) return null; continue; }
+      const kind = storeKindOf(key);
+      if(kind && kind.records(text) === null) return null;   // never a text that cannot be read over one that can
+      await cache.put(storeCopyUrl(key), new Response(text, { headers: { 'Content-Type': 'application/json', 'X-Loop-Head': rec.seq + '.' + (rec.token || '') + '.' + storeHash(text) } }));
+      const after = await storeHeadNow(db, key);
+      if(!after || after.token !== rec.token || after.seq !== rec.seq) continue;   // written (or reset) meanwhile: copied again
+      if(check){ const back = await storeCopyGet(key); if(!back || back.text !== text) return null; }
+      return { seq: rec.seq, token: rec.token, text };
+    }
+  }catch(e){}
+  return null;
+}
+async function storeCopyGet(key){
+  try{
+    if(typeof caches === 'undefined' || !caches || typeof caches.open !== 'function') return null;
+    const hit = await (await caches.open(STORE_COMMIT.copies)).match(storeCopyUrl(key));
+    if(!hit) return null;
+    const text = await hit.text(), h = String(hit.headers.get('X-Loop-Head') || '').split('.');
+    if(h[2] !== storeHash(text)) return null;
+    return { text, seq: parseInt(h[0], 10) || 0, token: h[1] || '' };
+  }catch(e){ return null; }
+}
+/* is the copy there of the write the marker names? (its fingerprint is checked when it is needed) */
+async function storeCopyCurrent(key){
+  try{
+    if(typeof caches === 'undefined' || !caches) return true;
+    const hit = await (await caches.open(STORE_COMMIT.copies)).match(storeCopyUrl(key));
+    const mark = String(window.localStorage.getItem('loop_' + key + STORE_COMMIT.mark) || '').split('.');
+    return !!hit && mark.length > 2 && String(hit.headers.get('X-Loop-Head') || '').split('.')[1] === mark[1];
+  }catch(e){ return true; }
+}
+const _storeCopyDue = new Map();
+async function storeCopyClear(){
+  _storeCopyDue.forEach(t => clearTimeout(t)); _storeCopyDue.clear();
+  try{ if(typeof caches !== 'undefined' && caches) await caches.delete(STORE_COMMIT.copies); }catch(e){}
+}
+function storeCopySoon(key){
+  if(typeof caches === 'undefined' || !caches) return;
+  const t = _storeCopyDue.get(key);
+  if(t) clearTimeout(t);
+  _storeCopyDue.set(key, setTimeout(() => { _storeCopyDue.delete(key); storeCopyPut(key); }, 1200));
+}
+/* the window is leaving view (an iPhone may end it there): a copy that is due is made now */
+function storeCopyFlush(){ Array.from(_storeCopyDue.entries()).forEach(([k, t]) => { clearTimeout(t); _storeCopyDue.delete(k); storeCopyPut(k); }); }
+/* The older copy leaves localStorage. Resolves true when none is left. */
+async function storeReleaseOld(key){
+  try{
+    const LS = window.localStorage, K = 'loop_' + key, KS = K + STORE_COMMIT.mark;
+    if(LS.getItem(K) === null) return true;
+    if(!STORE_COMMIT.outlived.has(key)) return false;   // the head was first written by this run: the next launch
+    const copied = await storeCopyPut(key, true);
+    const db = copied ? await storeCommitDb() : null;
+    if(!db) return false;
+    return await new Promise(resolve => {
+      let gone = false;
+      const tx = db.transaction(STORE_COMMIT.heads, 'readwrite', { durability: 'strict' }), rq = tx.objectStore(STORE_COMMIT.heads).get(key);
+      rq.onsuccess = () => {
+        try{
+          const rec = rq.result || null, text = storeHeadText(rec), kind = storeKindOf(key);
+          if(!rec || rec.token !== copied.token || rec.seq !== copied.seq || text !== copied.text || kind.records(text) === null) return;
+          if(storeResolve(key, rec, LS.getItem(K), LS.getItem(KS)).from !== 'head') return;   // written outside the step: taken in first
+          LS.removeItem(K);
+          LS.setItem(KS, storeHomeMark(rec.seq, rec.token, null));
+          gone = true;
+        }catch(e){}
+      };
+      tx.oncomplete = () => resolve(gone);
+      tx.onabort = () => resolve(false);
+    });
+  }catch(e){ return false; }
+}
+/* What a moved store holds, read at launch before anything is drawn. { ok, text } or { ok:false, reason: 'unreachable' |
+   'lost' }. A store still whole in localStorage is read there when IndexedDB cannot be, as before. */
+async function storeLaunchRead(key){
+  let r = null;
+  try{ r = await storeCommit(key, s => ({ text: s }), { launch: true }); }catch(e){}
+  if(r && r.ok) return { ok:true, text: r.text };
+  if(r && r.refused && r.reason === 'unreadable') return { ok:true, text: r.stored };   // E140: said, and never written over
+  if(r && r.reason === 'lost') return { ok:false, reason:'lost' };
+  try{
+    const K = 'loop_' + key, t = window.localStorage.getItem(K);
+    if(!storeMoved(t, window.localStorage.getItem(K + STORE_COMMIT.mark))) return { ok:true, text: t };
+  }catch(e){}
+  return { ok:false, reason:'unreachable' };
+}
+/* The head is gone: put back from the second copy, or from an older copy still in localStorage. Resolves { exact } (whether
+   it is the last write the marker names), { failed } when there is one and it could not be, or null when there is none. */
+async function storeRestoreLost(key){
+  const LS = window.localStorage, K = 'loop_' + key, mark = String(LS.getItem(K + STORE_COMMIT.mark) || '');
+  const kind = storeKindOf(key), copy = await storeCopyGet(key), old = LS.getItem(K);
+  const text = copy && kind.records(copy.text) !== null ? copy.text : (old !== null && kind.records(old) !== null ? old : null);
+  if(text === null) return null;
+  const r = await storePutBack(key, text);
+  return r ? { exact: !!copy && copy.text === text && mark.split('.')[1] === copy.token } : { failed: true };
+}
+/* The head cannot be reached, and the second copy is of the very write the marker names: LOOP can open from it, with what
+   is waiting put in. From here this window is as one that lost the head while open (storeCommitAway). Null otherwise. */
+async function storeOpenCopy(key){
+  try{
+    const mark = String(window.localStorage.getItem('loop_' + key + STORE_COMMIT.mark) || '').split('.'), copy = await storeCopyGet(key);
+    if(!copy || mark[1] !== copy.token) return null;
+    const w = storeWaiting(key), text = w ? storeFoldWaiting(copy.text, w) : (idListParse(copy.text) ? copy.text : null);
+    if(text === null) return null;
+    STORE_COMMIT.seen.set(key, text);
+    return { text };
+  }catch(e){ return null; }
+}
+/* Writes the head of a store whose head is gone (never over one that is there). */
+async function storePutBack(key, text){
+  const db = await storeCommitDb();
+  const r = db ? await storeCommitIdb(db, key, s => ({ text: s }), { again: text }) : null;
+  return !!(r && r.ok);
+}
+/* D191 — copies LOOP keeps for its own safety (before an import, before a change of schema) are whole copies of the
+   history: they are kept beside the heads, where there is room, and in localStorage only where IndexedDB is not. */
+function storeSideTx(db, mode, run){
+  return new Promise(resolve => {
+    try{
+      const tx = db.transaction(STORE_COMMIT.heads, mode, { durability: 'strict' }), rq = run(tx.objectStore(STORE_COMMIT.heads));
+      tx.oncomplete = () => resolve({ ok:true, value: rq.result });
+      tx.onabort = () => resolve({ ok:false });
+    }catch(e){ resolve({ ok:false }); }
+  });
+}
+async function storeSideSet(name, text){
+  const db = LOOPStore.backend() === 'local' ? await storeCommitDb() : null;
+  if(db && (await storeSideTx(db, 'readwrite', os => os.put({ key: 'recovery:' + name, text, at: new Date().toISOString() }))).ok){
+    try{ await LOOPStore.remove(name); }catch(e){}   // one copy of this name, the newest
+    return true;
+  }
+  return (await LOOPStore.set(name, text)) === true;
+}
+async function storeSideGet(name){
+  const db = LOOPStore.backend() === 'local' ? await storeCommitDb() : null;
+  if(db){ const r = await storeSideTx(db, 'readonly', os => os.get('recovery:' + name)); if(r.ok && r.value && typeof r.value.text === 'string') return r.value.text; }
+  const r = await LOOPStore.get(name);
+  return r && r.value !== undefined && r.value !== null ? r.value : null;
+}
+async function storeSideRemove(name){
+  const db = LOOPStore.backend() === 'local' ? await storeCommitDb() : null;
+  if(db) await storeSideTx(db, 'readwrite', os => os.delete('recovery:' + name));
+  return LOOPStore.remove(name);
+}
+/* D191 — a key's stored text for everything that copies or compares it whole: a moved store from the head (undefined when
+   it cannot be reached), any other from LOOPStore, null when nothing is stored. */
+async function storeHeldText(key){
+  if(storeHomeKey(key) && LOOPStore.backend() === 'local') return storeReadNow(key);
+  const r = await LOOPStore.get(key);
+  return r && r.value !== undefined && r.value !== null ? r.value : null;
 }
 /* A record's id, as the stores key them. */
 function idListKey(x){ return (x && x.id !== undefined && x.id !== null) ? String(x.id) : null; }
@@ -19006,24 +19377,24 @@ async function backupAllData(fromVersion){
   const keys = await allDataKeys();
   const snapshot = {};
   for(const k of keys){
-    const r = await LOOPStore.get(k);
-    if(r && r.value !== undefined && r.value !== null) snapshot[k] = r.value;
+    const v = await storeHeldText(k);
+    if(v === undefined) return false;   // D191 — a history that cannot be read now is not left out of the net: there is no net
+    if(v !== null) snapshot[k] = v;
   }
   const text = JSON.stringify({ takenAt: new Date().toISOString(), data: snapshot });
-  if((await LOOPStore.set(BACKUP_PREFIX + fromVersion, text)) !== true) return false;
+  if((await storeSideSet(BACKUP_PREFIX + fromVersion, text)) !== true) return false;
   /* D94 — and it must read back as written: a net that cannot be read is not a
      net. A copy that landed wrong is removed rather than left for nobody. */
-  const back = await LOOPStore.get(BACKUP_PREFIX + fromVersion);
-  if(back && back.value === text) return true;
-  try{ await LOOPStore.remove(BACKUP_PREFIX + fromVersion); }catch(e){}
+  if((await storeSideGet(BACKUP_PREFIX + fromVersion)) === text) return true;
+  try{ await storeSideRemove(BACKUP_PREFIX + fromVersion); }catch(e){}
   return false;
 }
 
 async function restoreBackup(fromVersion, onlyKeys){
-  const r = await LOOPStore.get(BACKUP_PREFIX + fromVersion);
-  if(!r || !r.value) return false;
+  const kept = await storeSideGet(BACKUP_PREFIX + fromVersion);
+  if(!kept) return false;
   try{
-    const parsed = JSON.parse(r.value);
+    const parsed = JSON.parse(kept);
     if(!parsed || !parsed.data) return false;
     /* D94 — `onlyKeys` puts back exactly what an interrupted write touched: each
        key to what it held, and a key the write CREATED back to absent, because
@@ -19033,8 +19404,11 @@ async function restoreBackup(fromVersion, onlyKeys){
     const had = k => Object.prototype.hasOwnProperty.call(parsed.data, k);
     const keys = onlyKeys || Object.keys(parsed.data);
     let ok = true;
-    for(const k of keys) if(!had(k) && (await LOOPStore.remove(k)) !== true) ok = false;
-    for(const k of keys) if(had(k) && (await LOOPStore.set(k, parsed.data[k])) !== true) ok = false;
+    /* D191 — a moved store is put back where it lives, through the step */
+    const put = async (k, v) => storeHomeKey(k) && LOOPStore.backend() === 'local' ? (await storeCommit(k, () => ({ text: v }))).ok === true
+      : (v === null ? await LOOPStore.remove(k) : await LOOPStore.set(k, v)) === true;
+    for(const k of keys) if(!had(k) && !(await put(k, null))) ok = false;
+    for(const k of keys) if(had(k) && !(await put(k, parsed.data[k]))) ok = false;
     return ok;
   }catch(e){ return false; }
 }
@@ -19051,7 +19425,9 @@ async function exportAllData(){
   const data = {};
   for(const k of keys){
     /* D183 — the stores written through the step are read in it (a write that never committed is not exported) */
-    if(storeKeyCommits(k)){ const v = await storeReadNow(k); if(typeof v === 'string'){ data[k] = v; continue; } if(v === null) continue; }
+    if(storeKeyCommits(k)){ const v = await storeReadNow(k); if(typeof v === 'string'){ data[k] = v; continue; } if(v === null) continue;
+      /* D191 — a backup without the history it is for would look like one that has it */
+      if(storeHomeKey(k)){ alert(HISTORY_UNREACHABLE_EXPORT); return; } }
     const r = await LOOPStore.get(k);
     if(r && r.value !== undefined && r.value !== null) data[k] = r.value;
   }
@@ -19274,8 +19650,9 @@ async function prepareImportState(entries){
   const prior = new Map(), writes = new Map();
   const n = { workouts:null, cardio:null, activities:0, programs:null, filled:0 };
   const held = async k => {
-    const r = await LOOPStore.get(k);
-    return r && r.value !== undefined && r.value !== null ? r.value : null;
+    const v = await storeHeldText(k);
+    if(v === undefined) throw new Error('device history cannot be reached');   // D191 — not empty: not known
+    return v;
   };
   /* The device's own history must be readable, or there is nothing to merge
      into — LOOP refuses rather than write over a copy it cannot read. */
@@ -19358,8 +19735,8 @@ async function prepareImportState(entries){
    loader reads as absent. */
 async function storeHolds(expected){
   for(const [k, v] of expected){
-    const r = await LOOPStore.get(k);
-    const now = r && r.value !== undefined && r.value !== null ? r.value : null;
+    const now = await storeHeldText(k);
+    if(now === undefined) return false;
     if(v === null ? (now !== null && now !== 'null') : now !== v) return false;
   }
   return true;
@@ -19369,8 +19746,7 @@ async function storeHolds(expected){
    device holds now; otherwise the undo it promises is not the undo it does. */
 async function safetyCopyHolds(prior){
   try{
-    const r = await LOOPStore.get(BACKUP_PREFIX + 'preimport');
-    const data = JSON.parse(r.value).data;
+    const data = JSON.parse(await storeSideGet(BACKUP_PREFIX + 'preimport')).data;
     for(const [k, v] of prior){
       const has = Object.prototype.hasOwnProperty.call(data, k);
       if(v === null ? has : !(has && data[k] === v)) return false;
@@ -19396,7 +19772,7 @@ async function restoreBackupData(entries){
     return { ok:false, error: IMPORT_ERROR.SAFETY };
   }
   if(!(await safetyCopyHolds(prep.prior))){
-    try{ await LOOPStore.remove(BACKUP_PREFIX + 'preimport'); }catch(e){}
+    try{ await storeSideRemove(BACKUP_PREFIX + 'preimport'); }catch(e){}
     return { ok:false, error: IMPORT_ERROR.SAFETY };
   }
 
@@ -19433,14 +19809,14 @@ async function restoreBackupData(entries){
     /* D182 — and what it committed is put back the same way, only where nothing has been written over it since */
     for(const [k, v] of committed){ try{ await storeCommit(k, stored => importDecide(stored, v, prep.prior.get(k))); }catch(e){} }
     const restored = await storeHolds(new Map(touched.map(k => [k, prep.prior.get(k)])));
-    if(restored){ try{ await LOOPStore.remove(BACKUP_PREFIX + 'preimport'); }catch(e){} }
+    if(restored){ try{ await storeSideRemove(BACKUP_PREFIX + 'preimport'); }catch(e){} }
     return elsewhere ? { ok:false, error, restored, reason:'elsewhere' } : { ok:false, error, restored };
   }
   /* D88 — the import succeeded, so the safety copy has nothing left to undo.
      It was never removed before, which left a second verbatim copy of every
      key sitting in storage for good: roughly double the space, on the same
      device whose fullness is what makes a refused write possible at all. */
-  try{ await LOOPStore.remove(BACKUP_PREFIX + 'preimport'); }catch(e){}
+  try{ await storeSideRemove(BACKUP_PREFIX + 'preimport'); }catch(e){}
   return { ok:true, summary: prep.summary, written: touched.length };
 }
 
@@ -19551,7 +19927,7 @@ async function runMigrations(){
   // and is treated as version 1 — never as a blank slate.
   if(stored === null){
     const existing = await LOOPStore.get('workoutLog');
-    const hasData = !!(existing && existing.value && existing.value !== 'null' && existing.value !== '[]');
+    const hasData = !!(existing && existing.value && existing.value !== 'null' && existing.value !== '[]') || (LOOPStore.backend() === 'local' && LOOPStore.peek('workoutLog') === undefined);   // D191 — moved, not missing
     stored = hasData ? 1 : DATA_SCHEMA_VERSION;
     await LOOPStore.set(SCHEMA_KEY, JSON.stringify(stored));
   }
@@ -24771,6 +25147,27 @@ const LOOP_UPDATES = [
     changes: [
       'Only the speed is different. Your coaching, weights, records, XP and Session Scores are worked out exactly as before, and your past workouts are unchanged'
     ]
+  },
+  {
+    id: 'v10-115',
+    version: 'LOOP 10.115',
+    title: 'Room for Every Workout',
+    date: '2026-12-26',
+    swVersion: 'loop-v292',
+    summary: 'Your workout history can now keep growing for years. LOOP moves it to a roomier place on your device by itself, and nothing in your history changes.',
+    newFeatures: [],
+    improvements: [
+      'You can keep logging well past 2,000 detailed workouts. Before, a very long history could reach a limit, and new workouts couldn’t be saved',
+      'LOOP keeps a second copy of your history on your device, and opens from it if the main one can’t be reached',
+      'If LOOP loses touch with its storage while you train, the workout you finish is still kept and goes into your history later'
+    ],
+    bugFixes: [
+      'If your browser’s storage was completely full, LOOP could open as if it were new. It now opens with your history'
+    ],
+    changes: [
+      'If LOOP can’t read your history when it opens, it tells you and keeps trying. It never shows an empty app instead',
+      'Your workouts, records, XP and coaching are exactly as they were. Backups work as before'
+    ]
   }
 ];
 
@@ -27971,6 +28368,110 @@ async function socialDoSignOut(){
   renderSocial();
 }
 
+/* =========================================================
+   OPENING THE HISTORY  (Phase D191)
+   ---------------------------------------------------------
+   Nothing in LOOP may run on a history it has not read: an empty screen, level 1, a first objective and a published zero
+   are all things an athlete with years of training would be told. So launch reads the history before it draws, and while it
+   cannot be read LOOP says that instead and keeps asking.
+   ========================================================= */
+const HISTORY_UNREACHABLE_EXPORT = 'LOOP can’t read your workout history right now, so it hasn’t made a backup without it. Your history is still on this device. Close LOOP, open it again and try once more.';
+const HISTORY_UNREACHABLE_WORDS = 'LOOP can’t reach its storage right now, so that wasn’t saved. Nothing was lost. Close LOOP, open it again and try once more.';
+const HISTORY_FULL_WORDS = 'This device is out of space, so that wasn’t saved. Nothing was lost. Free up some space, then try again.';
+let _historyStartEmpty = false;   // the athlete chose to open LOOP without a history the browser no longer has
+/* A moved store's stored text as LOOPStore.get answers it, once it can be read. */
+async function openHistory(key){
+  if(LOOPStore.backend() !== 'local') return LOOPStore.get(key);
+  for(let tries = 1; ; tries++){
+    const began = Date.now(), r = await storeLaunchRead(key);
+    if(r.ok){
+      if(key === 'workoutLog') _historyConfirmed = true;   // D184 (E144) — this is the committed history
+      closeHistoryGate();
+      return typeof r.text === 'string' ? { key, value: r.text } : null;
+    }
+    if(r.reason === 'lost'){
+      const back = await storeRestoreLost(key);
+      if(back && back.failed){ await historyGate('room'); continue; }
+      if(back){ if(!back.exact) sayWhenSeen('This browser had cleared part of LOOP’s storage, so your history was put back from LOOP’s own second copy. Your latest change may be missing: check your last workout.'); continue; }
+      if(_historyStartEmpty && await storePutBack(key, '[]')) continue;
+    }
+    if(r.reason === 'unreachable'){
+      if(tries === 1 && Date.now() - began < 1500){ await new Promise(next => setTimeout(next, 500)); continue; }   // refused at once: asked again. Never answered: said before the launch mark lifts
+      const copy = await storeOpenCopy(key);
+      if(copy){
+        if(key === 'workoutLog'){ _historyConfirmed = true; sayWhenSeen('This browser isn’t letting LOOP reach its main storage right now, so LOOP opened your history from its second copy. You can train as usual: what you save is kept, and goes into your history when LOOP can reach it again.'); }
+        closeHistoryGate();
+        return { key, value: copy.text };
+      }
+    }
+    await historyGate(r.reason);
+  }
+}
+/* A workout finished just before LOOP was closed: its save landed and its draft was not yet let go. It is not offered again. */
+async function dropFinishedDraft(){
+  try{
+    const draft = await loadActiveDraft();
+    if(draft && draft.startedAt && workoutLog.some(l => l && l.startedAt === draft.startedAt)) await LOOPStore.set(DRAFT_KEY, 'null');
+  }catch(e){}
+}
+function closeHistoryGate(){ const g = document.getElementById('historyGate'); if(g) g.remove(); }
+/* Said over everything, and resolved when it is time to look again. */
+function historyGate(reason){
+  const lost = reason === 'lost', room = reason === 'room';
+  let g = document.getElementById('historyGate');
+  if(!g || g.dataset.reason !== reason){
+    if(g) g.remove();
+    g = document.createElement('div');
+    g.id = 'historyGate'; g.dataset.reason = reason;
+    g.setAttribute('role', 'alertdialog'); g.setAttribute('aria-modal', 'true');
+    g.setAttribute('aria-labelledby', 'historyGateTitle'); g.setAttribute('aria-describedby', 'historyGateText');
+    g.innerHTML = `<div class="hg-card">
+      <h2 id="historyGateTitle">${lost ? 'Your history isn’t on this device any more' : room ? 'This device is out of space' : 'LOOP can’t open your history yet'}</h2>
+      <p id="historyGateText">${lost
+        ? 'This browser has cleared the storage LOOP keeps your workouts in, and there is no second copy to put back. If you have a LOOP backup file, open LOOP and import it from Settings.'
+        : room ? 'This browser had cleared part of LOOP’s storage. LOOP still has a copy of your history, but there is no room to put it back. Nothing has been deleted. Free up some space on this device, then try again.'
+        : 'Your workouts are still on this device, but the browser isn’t letting LOOP read them right now. Nothing has been deleted. LOOP keeps trying. If this doesn’t clear, close LOOP completely and open it again, or restart your device.'}</p>
+      <button type="button" class="btn-primary" id="historyGateRetry">Try again</button>
+      ${lost ? '<button type="button" class="btn-secondary" id="historyGateEmpty">Open LOOP without it</button>' : ''}
+    </div>`;
+    document.body.appendChild(g);
+    document.getElementById('historyGateRetry').onclick = () => location.reload();
+    try{ document.getElementById('historyGateRetry').focus(); }catch(e){}
+  }
+  return new Promise(resolve => {
+    const empty = document.getElementById('historyGateEmpty');
+    if(empty){
+      empty.onclick = () => { if(confirm('Open LOOP with an empty history? You can still import a LOOP backup file from Settings.')){ _historyStartEmpty = true; resolve(); } };
+      return;
+    }
+    let done = false;
+    const again = () => { if(done) return; done = true; clearTimeout(t); document.removeEventListener('visibilitychange', seen); resolve(); };
+    const seen = () => { if(document.visibilityState === 'visible') again(); };
+    const t = setTimeout(again, 3000);
+    document.addEventListener('visibilitychange', seen);
+  });
+}
+/* After launch: the older copy leaves localStorage when it is safe to, and the second copy is brought up to the head. */
+const HISTORY_LS_ROOM = 2500000;   // characters: half of what a browser gives localStorage
+async function settleHistoryStores(){
+  if(LOOPStore.backend() !== 'local') return;
+  /* LOOP asks the browser to keep its storage when the device runs low (Firefox alone would ask the athlete: not there,
+     unless LOOP is installed). A browser that will not may clear IndexedDB and Cache Storage together and leave
+     localStorage: there the older copy is left where it is while there is room, and is only ever read as the older one. */
+  let kept = false;
+  try{
+    const on = navigator.standalone === true || (!!window.matchMedia && window.matchMedia('(display-mode: standalone)').matches), s = navigator.storage;
+    kept = !!s && typeof s.persisted === 'function' && ((await s.persisted()) || ((on || !/firefox/i.test(navigator.userAgent)) && typeof s.persist === 'function' && (await s.persist()))) === true;
+  }catch(e){}
+  if(!kept){ try{ const LS = window.localStorage; let n = 0; for(let i = 0; i < LS.length; i++){ const k = LS.key(i); n += k.length + LS.getItem(k).length; } kept = n > HISTORY_LS_ROOM; }catch(e){ kept = true; } }
+  for(const key of ['workoutLog', CARDIO_KEY]){
+    try{
+      const left = kept && window.localStorage.getItem('loop_' + key) !== null;
+      if(!(left && await storeReleaseOld(key)) && !(await storeCopyCurrent(key))) await storeCopyPut(key);
+    }catch(e){}
+  }
+}
+
 /* ---------- BOOT ---------- */
 async function boot(){
   // Migration runs BEFORE any data is read, so the rest of boot always sees
@@ -27987,7 +28488,7 @@ async function boot(){
      is wrong is data LOOP cannot read, so it is treated as absent, exactly as
      loadCardioLog and loadReadiness already treat theirs. */
   try{
-    const l = await LOOPStore.get('workoutLog');
+    const l = await openHistory('workoutLog');   // D191 — read where it lives, before anything is drawn from it
     _logRaw = (l && typeof l.value === 'string') ? l.value : null;   // D182 — what this window last read
     /* D183 (E140) — a history that cannot be read is kept exactly as it is and said; it is never taken for an empty one */
     _historyUnreadable = !!(l && typeof l.value === 'string' && idListParse(l.value) === null);
@@ -28036,6 +28537,7 @@ async function boot(){
      With the Cardio tab retired, the first thing to redraw it was often saving
      an activity — which made a round of golf look like it had earned XP. */
   await loadCardioLog();
+  await dropFinishedDraft();   // D191
 
   if(selectedPlanId && DEFAULT_PLANS[selectedPlanId]){
     await loadPlanData(selectedPlanId);
@@ -28699,7 +29201,7 @@ async function storeReadNow(key){
   try{
     /* a store that is not localStorage (the artifact store, memory) is one window: its own read */
     if(LOOPStore.backend() !== 'local'){ const r = await LOOPStore.get(key); return r && typeof r.value === 'string' ? r.value : null; }
-    if(!(await storeCommitDb())){ const v = LOOPStore.peek(key); return v === undefined ? undefined : v; }
+    if(!(await storeCommitDb())){ const v = LOOPStore.peek(key); return v === undefined || (storeHomeKey(key) && storeMoved(v, LOOPStore.peek(key + STORE_COMMIT.mark))) ? undefined : v; }   // D191
     const r = await storeCommit(key, s => ({ text: s }));
     const t = r && r.ok ? r.text : (r && r.refused ? r.stored : undefined);
     return t === STORE_UNKNOWN ? undefined : t;
@@ -28722,6 +29224,14 @@ async function storeKeepUnreadable(key, bytes){
   let kept = false;
   const name = BACKUP_PREFIX + 'unreadable_' + String(key).replace(/[^a-zA-Z0-9]/g, '_');
   const text = JSON.stringify({ takenAt: new Date().toISOString(), data: { [key]: bytes } });
+  /* D191 — a history's copy is kept beside its head; localStorage only where that failed (it is the size of the history) */
+  const beside = async () => {
+    try{
+      const db = LOOPStore.backend() === 'local' ? await storeCommitDb() : null;
+      return !!db && (await storeSideTx(db, 'readwrite', os => os.put({ key: 'recovery:' + key + ':' + Date.now(), text: bytes, at: new Date().toISOString() }))).ok;
+    }catch(e){ return false; }
+  };
+  if(storeHomeKey(key) && await beside()) return true;
   try{
     if((await LOOPStore.set(name, text)) === true){
       const back = await LOOPStore.get(name);
@@ -28729,19 +29239,7 @@ async function storeKeepUnreadable(key, bytes){
       if(!kept){ try{ await LOOPStore.remove(name); }catch(e){} }
     }
   }catch(e){}
-  try{
-    const db = LOOPStore.backend() === 'local' ? await storeCommitDb() : null;
-    if(db){
-      const put = await new Promise(res => {
-        try{
-          const tx = db.transaction(STORE_COMMIT.heads, 'readwrite', { durability: 'strict' });
-          tx.objectStore(STORE_COMMIT.heads).put({ key: 'recovery:' + key + ':' + Date.now(), text: bytes, at: new Date().toISOString() });
-          tx.oncomplete = () => res(true); tx.onabort = () => res(false);
-        }catch(e){ res(false); }
-      });
-      kept = put || kept;
-    }
-  }catch(e){}
+  if(!storeHomeKey(key)) kept = (await beside()) || kept;
   return kept;
 }
 function storeOfferFile(key, bytes){
@@ -28761,7 +29259,8 @@ async function storePeekUnreadable(key){
   try{ r = await storeCommit(key, () => ({ refuse: 'peek' })); }catch(e){ r = null; }
   const bytes = r && r.refused ? r.stored : undefined;
   if(typeof bytes !== 'string' || storeReadable(key, bytes)) return null;
-  const copy = (typeof r.head === 'string' && r.head !== bytes && storeReadable(key, r.head)) ? r.head : null;
+  let copy = (typeof r.head === 'string' && r.head !== bytes && storeReadable(key, r.head)) ? r.head : null;
+  if(copy === null && storeHomeKey(key)){ const c = await storeCopyGet(key); if(c && storeReadable(key, c.text)) copy = c.text; }   // D191 — the second copy
   return { bytes, copy };
 }
 async function recoverUnreadableStore(key){
@@ -28772,6 +29271,10 @@ async function recoverUnreadableStore(key){
   try{ r = await storeCommit(key, stored => stored === p.bytes ? { text: p.copy } : { refuse: 'changed' }, { recover: true }); }catch(e){ r = null; }
   if(!(r && r.ok)) return { ok:false, error:'changed' };
   return { ok:true, text: r.text, restored: p.copy !== null, file: storeOfferFile(key, p.bytes) };
+}
+/* D191 — why a history save did not land, where the athlete can do something about it; null when there is nothing to add */
+function historyRefusalWords(){
+  return _logRefusal === 'windows' ? STORE_WINDOWS_WORDS : _logRefusal === 'unreachable' || _logRefusal === 'lost' ? HISTORY_UNREACHABLE_WORDS : _logRefusal === 'full' ? HISTORY_FULL_WORDS : null;
 }
 /* The one question, asked where a save was refused because what is stored cannot be read. */
 async function offerStoreRecovery(key){
@@ -28817,6 +29320,7 @@ async function persistLog(){
     if(r.decided && r.decided.list){ workoutLog = idListAfterMerge(mine, r.decided.list, workoutLog); invalidateHistoryCaches(); historyRedrawSoon(); }
     return true;
   }
+  if(r && r.error === 'full') _logRefusal = 'full';   // D191 — the device would not take it: said as it is
   if(r && r.refused){ _logRefusal = r.reason || 'changed'; _logRefusedStored = r.stored; setTimeout(noticeHistoryElsewhere, 0); }
   return false;
   /* D88 — LOOPStore.set() reports a refused write by RETURNING false; it never
@@ -34823,7 +35327,7 @@ function resolveCardioActivity(name){
 
 async function loadCardioLog(){
   try{
-    const r = await LOOPStore.get(CARDIO_KEY);
+    const r = await openHistory(CARDIO_KEY);   // D191
     _cardioRaw = (r && typeof r.value === 'string') ? r.value : null;   // D182 — what this window last read
     if(r && r.value){
       const parsed = JSON.parse(r.value);
@@ -34892,6 +35396,7 @@ async function reconcileStoreMirrors(){
   if(!(await storeCommitDb())){ confirmHistoryRead(); return; }   // D184 (E144) — without IndexedDB, localStorage is all there is
   const keys = STORE_COMMIT_KEYS.concat(['objectives'], selectedPlanId ? ['planData:' + selectedPlanId] : []);
   for(const k of keys){
+    if(storeHomeKey(k) && STORE_COMMIT.seen.has(k)) continue;   // D191 — read from the head before the first screen
     let r = null;
     try{ r = await storeCommit(k, stored => ({ text: stored }), { mirror:true }); }catch(e){}
     /* D184 (E144) — the history as committed is this window's before any objective is judged from it */
@@ -34906,13 +35411,15 @@ async function reconcileStoreMirrors(){
   try{ noticeProgramsElsewhere(); }catch(e){}
   try{ noticeObjectivesElsewhere(); }catch(e){}   // D183
   try{ noticePlanElsewhere(); }catch(e){}         // D183
+  settleHistoryStores();                          // D191
 }
 /* D182 — another window wrote: the history, cardio or the open workout's draft (D181 listens for the programs). A
    window returning to view checks the same. */
 function noticeStoresElsewhere(e){
   const k = e ? e.key : null;
-  if(k === null || k === 'loop_workoutLog') noticeHistoryElsewhere();
-  if(k === null || k === 'loop_' + CARDIO_KEY) noticeCardioElsewhere();
+  /* D191 — another window's save of a moved store shows here as its marker */
+  if(k === null || k === 'loop_workoutLog' || k === 'loop_workoutLog' + STORE_COMMIT.mark) noticeHistoryElsewhere();
+  if(k === null || k === 'loop_' + CARDIO_KEY || k === 'loop_' + CARDIO_KEY + STORE_COMMIT.mark) noticeCardioElsewhere();
   if(k === null || k === 'loop_activeWorkoutDraft') noticeDraftElsewhere();
   if(k === null || k === 'loop_objectives') noticeObjectivesElsewhere();                          // D183
   if(k === null || (selectedPlanId && k === 'loop_planData:' + selectedPlanId)) noticePlanElsewhere();   // D183
@@ -34921,7 +35428,7 @@ if(typeof window !== 'undefined' && window.addEventListener){
   window.addEventListener('storage', e => { try{ noticeStoresElsewhere(e); }catch(err){} });
 }
 if(typeof document !== 'undefined' && document.addEventListener){
-  document.addEventListener('visibilitychange', () => { try{ if(document.visibilityState === 'visible') noticeStoresElsewhere(null); }catch(e){} });
+  document.addEventListener('visibilitychange', () => { try{ if(document.visibilityState === 'visible') noticeStoresElsewhere(null); else storeCopyFlush(); }catch(e){} });
 }
 
 function sortedCardio(){
@@ -45290,7 +45797,7 @@ function saveWorkoutEdits(btn){
         saveWorkoutEdits(btn);
         return;
       }
-      if(_logRefusal === 'windows'){ alert(STORE_WINDOWS_WORDS); return; }   // D183 (E142)
+      if(historyRefusalWords()){ alert(historyRefusalWords()); return; }   // D183 (E142)
       alert("Couldn't save your changes. This workout is unchanged.");
       return;
     }
@@ -66176,7 +66683,7 @@ async function setWorkoutLight(id, on, btn){
     if(at !== -1 && workoutLog[at] === updated) workoutLog[at] = previous;
     invalidateSortedLogCache();
     if(btn) btn.disabled = false;
-    if(_logRefusal === 'windows'){ alert(STORE_WINDOWS_WORDS); return; }
+    if(historyRefusalWords()){ alert(historyRefusalWords()); return; }
     alert("Couldn't save that. This workout is unchanged.");
     return;
   }
@@ -74716,7 +75223,7 @@ function saveLog(btn){
       persistDraftNow();
       renderResumeBanner();
       /* D183 — refused for a reason the athlete can act on: say it (E142), or offer the way on (E140) */
-      if(_logRefusal === 'windows'){ alert(STORE_WINDOWS_WORDS); return; }
+      if(historyRefusalWords()){ alert(historyRefusalWords() + (_logRefusal === 'windows' ? '' : ' Your workout is still in progress.')); return; }
       if(_logRefusal === 'unreadable'){ offerStoreRecovery('workoutLog'); return; }
       alert("Couldn't save this workout. Nothing was lost — your workout is still in progress, so you can try finishing it again.");
     }
@@ -75314,7 +75821,7 @@ function deleteLog(id, confirmed){
         return;
       }
       renderAll();
-      if(_logRefusal === 'windows'){ alert(STORE_WINDOWS_WORDS); return; }   // D183 (E142)
+      if(historyRefusalWords()){ alert(historyRefusalWords()); return; }   // D183 (E142)
       alert("That didn't delete. Nothing was changed — try again.");
       return;
     }

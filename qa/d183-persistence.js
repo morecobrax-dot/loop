@@ -77,7 +77,10 @@ const HOOKS = `(() => {
   window.__release = () => { window.__holdAbort = false; const h = window.__held.splice(0); h.forEach(f => f()); return h.length; };
   return true; })()`;
 /* the renderer held between a write's two localStorage writes (whichever comes second in the build), so it can be crashed there */
+/* D191 — the history is committed to the head alone and its marker follows: the only gap left is between those two, so the
+   window is held as it comes to write the marker, its workout committed and nobody told */
 const HOLD_BETWEEN = `(() => { const f = Storage.prototype.setItem; let seen = 0;
+  if(typeof storeHomeKey === 'function'){ Storage.prototype.setItem = function(k, v){ if(k === 'loop_workoutLog@commit' && !seen++){ const t = Date.now(); while(Date.now() - t < 6000){} } f.call(this, k, v); }; return true; }
   Storage.prototype.setItem = function(k, v){ f.call(this, k, v); if(k === 'loop_workoutLog' || k === 'loop_workoutLog@commit'){ if(++seen === 2){ const t = Date.now(); while(Date.now() - t < 6000){} } } }; return true; })()`;
 const READY = `typeof renderAll === 'function' && !!document.querySelector('.tabbar') && Array.isArray(workoutLog)`;
 const STORED = `JSON.parse(localStorage.getItem('loop_workoutLog') || '[]').map(w => w.id)`;
@@ -122,6 +125,7 @@ async function agree(label, b, url, size, pages, want){
   await sleep(900);
   const C = await open(b, url, size);
   const stored = await C.ev(STORED), head = await C.ev(HEAD());
+  const mark = await C.ev(`localStorage.getItem('loop_workoutLog@commit')`), named = /^H(\d+)\./.exec(mark || '');   // D191: the marker names the head's own write
   const headIds = head && head.text ? JSON.parse(head.text).map(w => w.id) : (head ? [] : null);
   const mems = [], logs = [], xps = [];
   for(const p of pages.concat([C])){ mems.push(await p.ev(MEM)); logs.push(await p.ev(LOG_TODAY)); xps.push(await p.ev(XP)); }
@@ -130,8 +134,8 @@ async function agree(label, b, url, size, pages, want){
   const today = await C.ev(`workoutLog.filter(w => w.date === localDateStr()).map(w => String(w.title || '').toLowerCase())`);
   const shown = logs.every(l => today.every(t => l.toLowerCase().indexOf(t) !== -1));
   const ok = JSON.stringify(stored) === JSON.stringify(headIds) && same(mems.map(m => m.slice().sort())) && JSON.stringify(mems[0].slice().sort()) === JSON.stringify(stored.slice().sort())
-    && shown && same(xps) && (!want || want(stored, logs[0]));
-  T(label, ok, { stored, headIds, mems: mems.map(m => m.length), xps, log: logs.map(l => l.replace(/\s+/g, ' ').slice(0, 80)) });
+    && shown && same(xps) && (!named || (!!head && +named[1] === head.seq)) && (!want || want(stored, logs[0]));
+  T(label, ok, { mark, seq: head && head.seq, stored, headIds, mems: mems.map(m => m.length), xps, log: logs.map(l => l.replace(/\s+/g, ' ').slice(0, 80)) });
   return { stored, C };
 }
 /* a workout opened in a window as the athlete opens one, one set ticked by a real press, then its own Finish */
@@ -169,7 +173,7 @@ SCEN.Z1 = async size => {
     await sleep(300);
     const held = await A.ev('window.__release()');
     const ra = await pa;
-    T(`Z1 ${size.join('x')} the boundary was reached: B's window saw A's uncommitted write before deciding, and A's abort was heard only after B committed`, half.includes('1800000000101') && held >= 1 && rb === true, { half, held, rb });
+    T(`Z1 ${size.join('x')} the boundary was reached: A's uncommitted write was nowhere B could see it (D191), and A's abort was heard only after B committed`, !half.includes('1800000000101') && held >= 1 && rb === true, { half, held, rb });
     T(`Z1 ${size.join('x')} A is told not saved, B is told saved`, ra === false && rb === true, { ra, rb });
     await agree(`Z1 ${size.join('x')} B's workout is stored (nothing written back blind over it), A's is not; localStorage, the head, both windows' memory, Log and XP agree`, b, url, size, [A, B],
       s => s.includes('1800000000102') && !s.includes('1800000000101') && BASE_IDS.every(x => s.includes(x)));
@@ -180,24 +184,24 @@ SCEN.Z2 = async size => {
   for(const where of ['before', 'between']){
     const { b, A, B, url, close } = await setup(size);
     try{
+      const heads = ids => ids.includes('1800000000201');
       if(where === 'before') await A.ev(`(() => { const f = idListDecide; idListDecide = function(){ const t = Date.now(); while(Date.now() - t < 6000){} return f.apply(this, arguments); }; return true; })()`);
       else await A.ev(HOLD_BETWEEN);
       A.ev(ADD(W(1800000000201, 0, 'Push (A, crashed)', 185))).catch(() => {});
       await sleep(1200);
-      const seen = await B.ev(`localStorage.getItem('loop_workoutLog')`);
+      const seen = where === 'between' ? await B.ev(STORED) : [];
       A.crash(); await sleep(1500);
       /* B heard A's writes (storage events) and read what is stored in the step: it does not show the workout that never committed */
       const shown = await B.ev(MEM);
-      if(where === 'between') T(`Z2 ${size.join('x')} while A's uncommitted workout sits in localStorage, window B (which heard it written) does not show it`, !shown.includes('1800000000201'), shown);
+      if(where === 'between') T(`Z2 ${size.join('x')} A crashed between its commit and its marker: its workout is in the head, and B, never told, still shows what it had`, heads(seen) && !shown.includes('1800000000201'), { seen, shown });
       const rb = await B.ev(ADD(W(1800000000202, 0, 'Legs (B)', 225)));
-      T(`Z2 ${size.join('x')} crash ${where === 'before' ? 'before its write began' : 'between its two localStorage writes, before its head committed'}: ${where === 'between' ? 'localStorage held A’s uncommitted workout, and ' : ''}B is told saved`,
-        rb === true && (where === 'before' || seen.indexOf('1800000000201') !== -1), { rb, sawA: seen.indexOf('1800000000201') !== -1 });
-      await agree(`Z2 ${size.join('x')} … the workout never acknowledged is not stored anywhere; B's is; everything agrees`, b, url, size, [B],
-        s => s.includes('1800000000202') && !s.includes('1800000000201') && BASE_IDS.every(x => s.includes(x)));
+      T(`Z2 ${size.join('x')} crash ${where === 'before' ? 'before its write began' : 'between its commit and its marker'}: B is told saved`, rb === true, { rb });
+      await agree(`Z2 ${size.join('x')} … ${where === 'before' ? 'the workout never committed is not stored anywhere' : 'the workout that was committed is kept'}; B's is stored; everything agrees`, b, url, size, [B],
+        s => s.includes('1800000000202') && s.includes('1800000000201') === (where === 'between') && BASE_IDS.every(x => s.includes(x)));
     } finally { await close(); }
   }
 };
-/* Z3 (brief 5) two windows launch together after a crash left an uncommitted write in localStorage */
+/* Z3 (brief 5) two windows launch together after a crash left a committed write without its marker (D191) */
 SCEN.Z3 = async size => {
   const { b, A, B, url, close } = await setup(size);
   try{
@@ -208,8 +212,8 @@ SCEN.Z3 = async size => {
     const C = await b.page(null, size, NOSW); const pc = C.go(url);
     await sleep(100); await pc;
     await B.waitFor(READY, 20000); await C.waitFor(READY, 20000); await sleep(1500);
-    await agree(`Z3 ${size.join('x')} two windows launching at once after the crash both show the history without the uncommitted workout, and localStorage is set back from the head`, b, url, size, [B, C],
-      s => !s.includes('1800000000301') && BASE_IDS.every(x => s.includes(x)) && s.length === 3);
+    await agree(`Z3 ${size.join('x')} two windows launching at once after the crash both show the workout that was committed, and the marker is set right`, b, url, size, [B, C],
+      s => s.includes('1800000000301') && BASE_IDS.every(x => s.includes(x)) && s.length === 4);
   } finally { await close(); }
 };
 /* Z4 (brief 6) a full store at the head, and at localStorage, as the athlete finishes a workout */
@@ -225,9 +229,10 @@ SCEN.Z4 = async size => {
       await finishWorkout(A);
       await A.ev(`(() => { window.__full = false; return true; })()`);
       const said = A.dialogs.slice(), draft = await draftOf(A);
-      T(`Z4 ${size.join('x')} the ${where} refuses the write at Finish: not saved, said ("Couldn't save this workout… still in progress"), the workout kept in progress`,
-        ticked && said.some(m => /Couldn't save this workout/.test(m)) && !!draft, { said, draft: !!draft });
-      await agree(`Z4 ${size.join('x')} … nothing of it is stored, and everything agrees`, b, url, size, [A, B], s => s.length === 3);
+      if(where === 'head') T(`Z4 ${size.join('x')} the head refuses the write at Finish: not saved, said ("Couldn't save this workout… still in progress"), the workout kept in progress`,
+        ticked && said.some(m => /Couldn't save this workout/.test(m)) && !!draft && draft !== 'null', { said, draft });
+      else T(`Z4 ${size.join('x')} a localStorage with no room for the history: Finish saves all the same (D191), nothing said, no workout left in progress`, ticked && !said.length && (!draft || draft === 'null'), { said, draft });
+      await agree(`Z4 ${size.join('x')} … ${where === 'head' ? 'nothing of it is stored' : 'it is stored once'}, and everything agrees`, b, url, size, [A, B], s => s.length === (where === 'head' ? 3 : 4));
     } finally { await close(); }
   }
 };
@@ -322,12 +327,12 @@ SCEN.Z9 = async size => {
     A.dialogs.length = 0;
     await A.go(url); await A.waitFor(READY, 20000); await sleep(1500);
     const bootSaid = A.dialogs.slice();
-    T(`Z9 ${size.join('x')} a history that cannot be read: said once at launch, and its bytes untouched`, bootSaid.filter(m => /couldn’t read your saved workout history/.test(m)).length === 1 && (await A.ev(`localStorage.getItem('loop_workoutLog')`)) === bad, bootSaid);
+    T(`Z9 ${size.join('x')} a history that cannot be read: said once at launch, and its bytes untouched`, bootSaid.filter(m => /couldn’t read your saved workout history/.test(m)).length === 1 && (await A.ev(`localStorage.getItem("loop_workoutLog")`)) === bad, bootSaid);
     await startWorkout(A);
     let asked = null; A.answer = m => { if(/can’t read your saved workout history/.test(m)){ asked = m; return false; } return true; };
     await finishWorkout(A);
     T(`Z9 ${size.join('x')} finishing over it: not saved, the athlete asked once (keep a copy and carry on with the last save on this device), "no" changes nothing`,
-      !!asked && /from your last save on this device/.test(asked) && (await A.ev(`localStorage.getItem('loop_workoutLog')`)) === bad && !!(await draftOf(A)), asked);
+      !!asked && /from your last save on this device/.test(asked) && (await A.ev(`localStorage.getItem("loop_workoutLog")`)) === bad && !!(await draftOf(A)), asked);
     A.answer = true; A.dialogs.length = 0;
     await A.ev(`(async () => { await resumeActiveWorkout(); return true; })()`).catch(() => {}); await sleep(800);
     await finishWorkout(A);
@@ -335,8 +340,8 @@ SCEN.Z9 = async size => {
     const files = fs.readdirSync(dl), kept = await A.ev(`localStorage.getItem('loop_backup_vunreadable_workoutLog')`);
     const rec = await A.ev(`(async () => { const db = await storeCommitDb(); return await new Promise(r => { const q = db.transaction('heads').objectStore('heads').getAll(); q.onsuccess = () => r(q.result.filter(x => x.key.indexOf('recovery:workoutLog') === 0).map(x => x.text)); }); })()`);
     const fileOk = files.length === 1 && fs.readFileSync(path.join(dl, files[0]), 'utf8') === bad;
-    T(`Z9 ${size.join('x')} "yes": the exact unreadable bytes are kept three ways (a verified copy on this device, one beside the head, a downloaded file) and the history from the last save is back`,
-      !!kept && JSON.parse(kept).data.workoutLog === bad && rec.length === 1 && rec[0] === bad && fileOk && A.dialogs.some(m => /A copy of the unreadable workout history was kept and saved as/.test(m)),
+    T(`Z9 ${size.join('x')} "yes": the exact unreadable bytes are kept two ways (beside the head on this device, and a downloaded file; D191: no longer a third time in localStorage, which a long history would not fit) and the history from the last save is back`,
+      kept === null && rec.length === 1 && rec[0] === bad && fileOk && A.dialogs.some(m => /A copy of the unreadable workout history was kept and saved as/.test(m)),
       { files, kept: !!kept, rec: rec.length, said: A.dialogs });
     await A.ev(`(async () => { await resumeActiveWorkout(); return true; })()`).catch(() => {}); await sleep(800);
     await finishWorkout(A);

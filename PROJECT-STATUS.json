@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "appId": "loop",
-  "version": "10.114",
+  "version": "10.115",
   "phase": null,
-  "status": "stable",
+  "status": "release_ready",
   "needsQa": false,
   "needsDecision": false,
   "currentTask": null,
-  "nextAction": "LOOP 10.114 is live (loop-v291). Next: lift the browser storage ceiling that stops new saves near 2,200 detailed workouts (E161).",
+  "nextAction": "LOOP 10.115 release (loop-v292): automated gates passed; deploying to GitHub Pages, then confirming the live app.",
   "blocker": null,
-  "updatedAt": "2026-12-24T22:24:13Z"
+  "updatedAt": "2026-12-26T05:49:37Z"
 }

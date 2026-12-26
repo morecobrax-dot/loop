@@ -107,7 +107,7 @@ async function run(url, size, tag, judge, shots){
     const id = await pg.ev(`workoutLog[workoutLog.length - 1].id`);
 
     const edit = `(async () => { const i = workoutLog.findIndex(l => l.id === ${J(id)}), u = JSON.parse(JSON.stringify(workoutLog[i])); u.exercises[0].sets.forEach(s => { s.weight = '405'; }); workoutLog[i] = u; await persistLog(); try{ invalidateProgramCache(); }catch(e){} renderAll(); return true; })()`;
-    const backup = await pg.ev(`(async () => { const d = {}; for(const k of await allDataKeys()){ const r = await LOOPStore.get(k); if(r && r.value != null) d[k] = r.value; } return JSON.stringify({ app: 'LOOP', schemaVersion: DATA_SCHEMA_VERSION, exportedAt: new Date().toISOString(), data: d }); })()`);
+    const backup = await pg.ev(`(async () => { const d = {}; for(const k of await allDataKeys()){ const v = typeof storeHeldText === 'function' ? await storeHeldText(k) : ((await LOOPStore.get(k)) || {}).value; if(v != null) d[k] = v; }   /* D191: the history is read from its head */ return JSON.stringify({ app: 'LOOP', schemaVersion: DATA_SCHEMA_VERSION, exportedAt: new Date().toISOString(), data: d }); })()`);
     await pg.ev(edit); await check('edited to 405 lb', null, true);
     await pg.ev(`(async () => { deleteLog(${J(id)}, true); await new Promise(r => setTimeout(r, 500)); return true; })()`); await check('deleted', null, true);
     await pg.ev(`(() => { window.__old190 = 1; importAllData({ files: [new File([${J(backup)}], 'loop-backup.json', { type: 'application/json' })], value: '' }); return true; })()`);

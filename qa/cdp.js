@@ -91,7 +91,17 @@ async function connect(url){
   pg.dialogs = []; pg.answer = true;
   pg.on(d => { if(d.method === 'Page.javascriptDialogOpening'){ const msg = d.params.message; pg.dialogs.push(msg); const a = typeof pg.answer === 'function' ? pg.answer(msg) : pg.answer; pg.send('Page.handleJavaScriptDialog', { accept: !!a }).catch(() => {}); } });
   pg.on(d => { if(d.method === 'Runtime.exceptionThrown') pg.errors.push(d.params.exceptionDetails.exception ? d.params.exceptionDetails.exception.description : d.params.exceptionDetails.text); });
+  /* D191 — since LOOP 10.115 the history is in IndexedDB alone. A rig that asks localStorage for it is given what is stored:
+     the head when the history has moved (or localStorage has none), localStorage's own text before that. */
+  const STORED = `(async () => { const K = 'loop_workoutLog', t = localStorage.getItem(K), m = localStorage.getItem(K + '@commit') || '';
+    window.__storedHistory = t;
+    const db = await new Promise(r => { const q = indexedDB.open('loop-commit'); q.onupgradeneeded = () => q.transaction.abort(); q.onsuccess = () => r(q.result); q.onerror = () => r(null); });
+    if(!db) return true; const h = await new Promise(r => { try{ const q = db.transaction('heads').objectStore('heads').get('workoutLog'); q.onsuccess = () => r(q.result || null); q.onerror = () => r(null); }catch(e){ r(null); } });
+    db.close(); if(t !== null && m[0] !== 'H' && !(h && +(/^h?(\\d+)/.exec(m) || [0, 0])[1] < h.seq)) return true;   // localStorage's own copy is the newest
+    if(h && typeof h.text === 'string') window.__storedHistory = h.text; else if(h) window.__storedHistory = null; return true; })()`;
+  const ASKS = /localStorage\.getItem\('loop_workoutLog'\)/g;
   pg.ev = async (expr, awaitP) => {
+    if(ASKS.test(expr)){ ASKS.lastIndex = 0; expr = expr.replace(ASKS, '(window.__storedHistory)'); await pg.send('Runtime.evaluate', { expression: STORED, awaitPromise: true }); }
     const r = await pg.send('Runtime.evaluate', { expression: expr, awaitPromise: awaitP !== false, returnByValue: true });
     if(r.exceptionDetails) throw new Error('eval: ' + (r.exceptionDetails.exception ? r.exceptionDetails.exception.description : r.exceptionDetails.text) + '\n  in: ' + expr.slice(0, 200));
     return r.result.value;
